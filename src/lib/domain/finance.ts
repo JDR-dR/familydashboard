@@ -1,5 +1,5 @@
 /**
- * The money screens: Income, Investments, Needs, Wants and Kids — what comes in,
+ * The money screens: Income, Investments, Needs and Wants — what comes in,
  * what is put away, then what is spent. One place decides which records belong to which
  * screen, so the screens and the overview can never disagree about what counts
  * as a need.
@@ -19,11 +19,9 @@ export const FINANCE_SECTIONS = [
   { key: "investments", title: "Investments", kind: "saving",
     blurb: "Money put to work, the emergency fund, and the opportunities we are looking at." },
   { key: "needs", title: "Needs", kind: "bill",
-    blurb: "The essentials the household has to cover, medical included." },
+    blurb: "The essentials the household has to cover, medical and the children included." },
   { key: "wants", title: "Wants", kind: "bill",
     blurb: "What you choose on top. The side you can change this week." },
-  { key: "kids", title: "Kids", kind: "bill",
-    blurb: "School, sport, clothes and everything for the children." },
 ] as const;
 
 export type FinanceKey = (typeof FINANCE_SECTIONS)[number]["key"];
@@ -38,7 +36,7 @@ export function financeRows(key: FinanceKey, items: ItemLike[]): ItemLike[] {
   if (key === "income") return live.filter((i) => i.kind === "income");
   // The emergency fund and the deals pipeline used to have screens of their own.
   if (key === "investments") return live.filter((i) => i.kind === "saving" || i.kind === "investment");
-  const want = key === "wants" ? "Want" : key === "kids" ? "Kids" : "Need";
+  const want = key === "wants" ? "Want" : "Need";
   return live.filter(
     (i) =>
       ((i.kind === "bill" || i.kind === "onceoff" || i.kind === "maintenance") && needOf(i) === want) ||
@@ -50,8 +48,7 @@ export function financeRows(key: FinanceKey, items: ItemLike[]): ItemLike[] {
 export function financeCategories(key: FinanceKey): readonly string[] {
   if (key === "income") return INCOME_CATEGORIES;
   if (key === "investments") return [...INVEST_CATEGORIES, ...EFUND_CATEGORIES];
-  if (key === "kids") return KIDS_CATEGORIES;
-  return key === "wants" ? WANTS_CATEGORIES : [...NEEDS_CATEGORIES, ...MEDICAL_CATEGORIES];
+  return key === "wants" ? WANTS_CATEGORIES : [...NEEDS_CATEGORIES, ...KIDS_CATEGORIES, ...MEDICAL_CATEGORIES];
 }
 
 /** The defaults a new record gets when added from a given screen. */
@@ -59,7 +56,6 @@ export function financeDefaults(key: FinanceKey): Record<string, string> {
   if (key === "investments") return { bucket: "Investments" };
   if (key === "needs") return { need: "Need" };
   if (key === "wants") return { need: "Want" };
-  if (key === "kids") return { need: "Kids" };
   return {};
 }
 
@@ -86,7 +82,7 @@ export function openTotal(rows: ItemLike[]): Cents {
  * into Investments and Needs are kept and still counted, so the month's total
  * does not quietly drop when the screens change.
  */
-export type Budget = Partial<Record<FinanceKey | "efund" | "medical", string | null>>;
+export type Budget = Partial<Record<FinanceKey | "efund" | "medical" | "kids", string | null>>;
 
 export interface SectionMoney {
   /** The figure typed in from the real budget. Zero when nothing is typed. */
@@ -111,10 +107,9 @@ export interface MonthlyBudget {
   income: Cents;
   /** Investments, plus any emergency fund figure typed in before it was folded in. */
   investments: Cents;
-  /** Needs, plus any medical figure typed in before it was folded in. */
+  /** Needs, plus any medical or kids figure typed in before they were folded in. */
   needs: Cents;
   wants: Cents;
-  kids: Cents;
   /** Everything the month has already promised. */
   committed: Cents;
   /** What is left once the month has been promised — the budget's own headline. */
@@ -135,15 +130,14 @@ export function monthlyBudget(budget: Budget | null): MonthlyBudget {
   };
   const income = of("income");
   const investments = of("investments") + of("efund");
-  const needs = of("needs") + of("medical");
+  const needs = of("needs") + of("medical") + of("kids");
   const wants = of("wants");
-  const kids = of("kids");
-  const committed = investments + needs + wants + kids;
+  const committed = investments + needs + wants;
   const complete = FINANCE_KEYS.every((key) => {
     const typed = budget?.[key];
     return typed !== null && typed !== undefined && String(typed).trim() !== "";
   });
-  return { income, investments, needs, wants, kids, committed, leftOver: income - committed, complete };
+  return { income, investments, needs, wants, committed, leftOver: income - committed, complete };
 }
 
 /** Capex committed but not yet paid, which lives outside the monthly budget. */

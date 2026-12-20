@@ -140,7 +140,7 @@ export default async function MonthlyMeeting() {
   };
 
   return (
-    <>
+    <div className="life">
       <div className="ph">
         <div>
           <h1>Monthly meeting</h1>
@@ -206,7 +206,7 @@ export default async function MonthlyMeeting() {
             <div className="v">{budget.committed ? money(budget.committed) : "—"}</div>
             <div className="x">
               {money(budget.investments)} investments · {money(budget.needs)} needs ·{" "}
-              {money(budget.wants)} wants · {money(budget.kids)} kids
+              {money(budget.wants)} wants
             </div>
           </div>
           <div>
@@ -232,6 +232,6 @@ export default async function MonthlyMeeting() {
         notes={meeting?.notes ?? ""}
         label={`Monthly meeting notes for ${formatMonth(monthKey(meetingDate))}`}
       />
-    </>
+    </div>
   );
 }

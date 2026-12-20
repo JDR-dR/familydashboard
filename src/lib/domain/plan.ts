@@ -2,7 +2,7 @@
  * The simplified dashboard: eight categories, three slots, two meetings.
  *
  * Every item belongs to one category — Goals, Experiences and Prayer on the life
- * side; Income, Investments, Needs, Wants and Kids on the finance side — and
+ * side; Income, Investments, Needs and Wants on the finance side — and
  * carries one slot: This week, Next week or Monthly. The weekly meeting works
  * through This week, finance first. The monthly meeting, on the 26th, reviews
  * life first and then sets the month ahead.
@@ -18,7 +18,7 @@ import { today, weekStart } from "./week";
 
 export type CategoryKey =
   | "goals" | "experiences" | "prayer"
-  | "income" | "investments" | "needs" | "wants" | "kids";
+  | "income" | "investments" | "needs" | "wants";
 
 export interface CategoryDef {
   key: CategoryKey;
@@ -37,7 +37,6 @@ export const CATEGORIES: readonly CategoryDef[] = [
   { key: "investments", title: "Investments", group: "finance", href: "/finance/investments" },
   { key: "needs", title: "Needs", group: "finance", href: "/finance/needs" },
   { key: "wants", title: "Wants", group: "finance", href: "/finance/wants" },
-  { key: "kids", title: "Kids", group: "finance", href: "/finance/kids" },
 ];
 
 /** Finance first, then life: the order of the weekly meeting. */
@@ -71,7 +70,7 @@ export function categoryOf(item: ItemLike): CategoryKey | null {
     case "medical": return "needs";
     case "bill": case "onceoff": case "maintenance": {
       const need = needOf(item);
-      return need === "Want" ? "wants" : need === "Kids" ? "kids" : "needs";
+      return need === "Want" ? "wants" : "needs";
     }
     case "task": return TASK_SECTION[item.section ?? "general"] ?? "needs";
     default: return null;

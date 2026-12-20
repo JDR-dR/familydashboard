@@ -17,16 +17,16 @@ const item = (over: Partial<ItemLike> & { kind: Kind }): ItemLike => ({
   createdAt: "2026-12-01T00:00:00.000Z", ...over,
 });
 
-describe("the eight categories", () => {
+describe("the seven categories", () => {
   it("are life first, then finance", () => {
     expect(CATEGORIES.map((c) => c.key)).toEqual([
-      "goals", "experiences", "prayer", "income", "investments", "needs", "wants", "kids",
+      "goals", "experiences", "prayer", "income", "investments", "needs", "wants",
     ]);
   });
 
   it("are finance first, then life, for the weekly meeting", () => {
     expect(FINANCE_FIRST.map((c) => c.key)).toEqual([
-      "income", "investments", "needs", "wants", "kids", "goals", "experiences", "prayer",
+      "income", "investments", "needs", "wants", "goals", "experiences", "prayer",
     ]);
   });
 
@@ -39,7 +39,7 @@ describe("the eight categories", () => {
     expect(categoryOf(item({ kind: "medical" }))).toBe("needs");
     expect(categoryOf(item({ kind: "maintenance" }))).toBe("needs");
     expect(categoryOf(item({ kind: "bill", need: "Want" }))).toBe("wants");
-    expect(categoryOf(item({ kind: "bill", need: "Kids" }))).toBe("kids");
+    expect(categoryOf(item({ kind: "bill", need: "Kids" }))).toBe("needs");
     expect(categoryOf(item({ kind: "decision" }))).toBeNull();
   });
 

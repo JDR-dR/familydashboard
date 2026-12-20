@@ -36,7 +36,7 @@ const LABELS: Record<string, string> = {
   stage: "Stage", slot: "When we deal with it", section: "Section", nextStep: "Next step",
   notes: "Notes", category: "Category", stream: "Type of income",
   confidence: "Confidence", actual: "Actual amount", receivedDate: "Date received",
-  repeat: "Repeats", need: "Need, want or kids", bucket: "Goes to",
+  repeat: "Repeats", need: "Need or want", bucket: "Goes to",
   capex: "Capex budget (if this is a build or a purchase)",
   type: "Type", provider: "Provider / practice",
   truth: "The truth you are standing on",

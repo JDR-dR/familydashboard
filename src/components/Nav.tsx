@@ -47,7 +47,6 @@ export const NAV: NavGroup[] = [
       { href: "/finance/investments", label: "Investments" },
       { href: "/finance/needs", label: "Needs" },
       { href: "/finance/wants", label: "Wants" },
-      { href: "/finance/kids", label: "Kids" },
     ],
   },
 ];
@@ -146,7 +145,6 @@ function AddButton() {
       ["saving", "Investment", "Money put to work", {}],
       ["bill", "Need", "An essential the household covers", { need: "Need" }],
       ["bill", "Want", "Something we choose on top", { need: "Want" }],
-      ["bill", "Kids", "School, sport and the children", { need: "Kids" }],
     ]],
   ];
 

@@ -288,10 +288,10 @@ export const STREAMS = ["Active", "Passive"] as const;
 export const REPEATS = ["Once", "Monthly", "Annually"] as const;
 
 /**
- * Every expense is a need, a want, or for the kids. It decides which money screen
- * the expense appears on.
+ * Every expense is a need or a want. It decides which money screen the expense
+ * appears on. Kids was a third value until December 2026; it now reads as Need.
  */
-export const NEED_WANT = ["Need", "Want", "Kids"] as const;
+export const NEED_WANT = ["Need", "Want"] as const;
 export type NeedWant = (typeof NEED_WANT)[number];
 
 /** Kinds that carry a need-or-want classification. */
@@ -327,9 +327,8 @@ export function toneOf(item: Parameters<typeof isDone>[0]): Tone {
   return "waiting";
 }
 
-/** The budget lines an expense may sit on, given whether it is a need, a want or for the kids. */
+/** The budget lines an expense may sit on, given whether it is a need or a want. Kids' lines sit under needs. */
 export function expenseCategories(need: string | null | undefined): readonly string[] {
   if (need === "Want") return WANTS_CATEGORIES;
-  if (need === "Kids") return KIDS_CATEGORIES;
-  return NEEDS_CATEGORIES;
+  return [...NEEDS_CATEGORIES, ...KIDS_CATEGORIES];
 }

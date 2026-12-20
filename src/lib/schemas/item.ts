@@ -149,7 +149,7 @@ export const namesSchema = z.object({
  * it back to "not set", which is not the same as zero.
  */
 export const sectionBudgetSchema = z.object({
-  section: z.enum(["income", "investments", "needs", "wants", "kids"]),
+  section: z.enum(["income", "investments", "needs", "wants"]),
   amount: optionalMoney,
 });
 

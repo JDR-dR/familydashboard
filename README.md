@@ -204,7 +204,7 @@ Overview, then two meetings, then life and money — nothing else.
 | --- | --- |
 | Meetings | **W** Weekly meeting · **M** Monthly meeting (the 26th) |
 | Life | Goals (1, 2 and 3 years) · Experiences · Prayer |
-| Finance | Income · Investments · Needs · Wants · Kids |
+| Finance | Income · Investments · Needs · Wants |
 
 Every item carries **This week**, **Next week** or **Monthly**, switched from its
 row or the drawer. Next week rolls into This week when its week arrives.

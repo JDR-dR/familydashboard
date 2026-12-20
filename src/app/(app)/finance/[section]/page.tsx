@@ -30,7 +30,7 @@ export default async function FinancePage({
   const { section } = await params;
   // The emergency fund now sits under Investments, and medical under Needs.
   if (section === "efund") redirect("/finance/investments");
-  if (section === "medical") redirect("/finance/needs");
+  if (section === "medical" || section === "kids") redirect("/finance/needs");
   if (!(FINANCE_KEYS as readonly string[]).includes(section)) notFound();
   const key = section as FinanceKey;
   const meta = financeSection(key);

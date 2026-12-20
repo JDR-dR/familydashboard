@@ -7,8 +7,8 @@ tasks, money, projects and plans. Two primary users, three children later.
 
 - **The app is simplified to this and nothing else** (December 2026): Overview;
   the two meetings, W (weekly) and M (monthly, on the 26th); Life — Goals (1 to 3
-  years), Experiences, Prayer; Finance — Income, Investments, Needs, Wants, Kids.
-  `src/lib/domain/plan.ts` decides which of the eight categories a record belongs
+  years), Experiences, Prayer; Finance — Income, Investments, Needs, Wants.
+  `src/lib/domain/plan.ts` decides which of the seven categories a record belongs
   to (`categoryOf`), and the screens never decide it themselves.
 - **Every item carries one slot**: This week, Next week or Monthly, in
   `items.slot`, set from the row or the drawer. Older values ("Monthly drive",
@@ -34,10 +34,10 @@ tasks, money, projects and plans. Two primary users, three children later.
 - **Nothing is hard-deleted.** Set `archivedAt`.
 - **Domain logic is pure.** `src/lib/domain/*` has no imports from `db`, `next`, or
   React, and is unit-tested. Components and queries never calculate business rules.
-- **Every expense is a need, a want or for the kids.** The classification lives in
-  `data.need` ("Need", "Want" or "Kids"), defaults per kind, and is read only
+- **Every expense is a need or a want.** The classification lives in
+  `data.need` ("Need" or "Want"; older "Kids" records read as Need), defaults per kind, and is read only
   through `needOf()` in `src/lib/domain/needs.ts`. It decides which money screen
-  a record appears on. Medical sits under Needs; savings (emergency fund included)
+  a record appears on. Medical and the children's costs sit under Needs; savings (emergency fund included)
   and deals sit under Investments.
 - **There is no Financial Freedom Score.** It was removed in November 2026. The
   `freedom_scores` table stays so the readings already taken are not destroyed,
@@ -61,7 +61,8 @@ tasks, money, projects and plans. Two primary users, three children later.
   History, Sowing, Unbelief, Deals (NAV), Emergency fund, Medical, Quarterly and
   Annual are retired screens: their routes redirect to the screen that now holds
   their records. Do not bring them back.
-- **The finance screens are**: income, investments, needs, wants, kids. The categories live in
+- **The finance screens are**: income, investments, needs, wants. Kids was removed
+  in December 2026 and redirects to Needs. The categories live in
   `src/lib/domain/kinds.ts` and are the same words as the budget spreadsheet, so
   an expense added here is already a line the budget knows. Anything off-budget
   still saves — it shows under "Not yet in the budget" rather than being refused.

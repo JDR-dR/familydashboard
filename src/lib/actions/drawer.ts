@@ -73,7 +73,7 @@ export async function loadDrawerItem(
       notes: null,
       category: presets.category ?? null,
       projectId: presets.projectId ?? null,
-      // Kind-specific presets, such as Kids on an expense added from the Kids screen.
+      // Kind-specific presets, such as Want on an expense added from the Wants screen.
       data: Object.fromEntries(
         (["type", "need", "bucket", "stream"] as const)
           .filter((key) => presets[key])

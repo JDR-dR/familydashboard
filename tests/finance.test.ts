@@ -61,7 +61,8 @@ describe("the totals reconcile to the budget", () => {
   it("needs are R75,539 plus the R8,000 medical typed in before it was folded in", () =>
     expect(b.needs).toBe(8_353_900));
   it("wants are R12,750", () => expect(b.wants).toBe(1_275_000));
-  it("kids are typed in as nothing", () => expect(b.kids).toBe(0));
+  it("a kids figure typed in before Kids was folded into Needs is added to needs", () =>
+    expect(monthlyBudget({ ...typed, kids: "1000.00" }).needs).toBe(8_353_900 + 100_000));
   it("committed is R107,889, leaving R3,611 — the budget's own summary line", () => {
     expect(b.committed).toBe(10_788_900);
     // Cell B13 of the spreadsheet: "Left over / short", R3,611.
@@ -123,14 +124,13 @@ describe("which screen owns what", () => {
     expect(financeRows("investments", rows)).toHaveLength(4);
   });
 
-  it("puts medical under needs, and kids' costs on their own screen", () => {
+  it("puts medical and kids' costs under needs", () => {
     const rows = [
       base({ kind: "medical", amount: 1, status: "To pay" }),
       base({ kind: "bill", need: "Kids", amount: 1 }),
       base({ kind: "onceoff", need: "Kids", amount: 1 }),
     ];
-    expect(financeRows("needs", rows)).toHaveLength(1);
-    expect(financeRows("kids", rows)).toHaveLength(2);
+    expect(financeRows("needs", rows)).toHaveLength(3);
     expect(financeRows("wants", rows)).toHaveLength(0);
   });
 
@@ -152,12 +152,12 @@ describe("which screen owns what", () => {
 
   it("gives a new record the defaults of the screen it was added from", () => {
     expect(financeDefaults("wants")).toEqual({ need: "Want" });
-    expect(financeDefaults("kids")).toEqual({ need: "Kids" });
+    expect(financeDefaults("needs")).toEqual({ need: "Need" });
     expect(financeDefaults("income")).toEqual({});
   });
 
   it("every screen offers somewhere for an off-budget item to land", () => {
-    for (const key of ["needs", "wants", "kids", "income", "investments"] as const) {
+    for (const key of ["needs", "wants", "income", "investments"] as const) {
       expect(financeCategories(key).some((c) => /other/i.test(c))).toBe(true);
     }
   });
@@ -188,7 +188,7 @@ describe("capex sits outside the monthly budget", () => {
 
   it("is never part of a section's open total", () => {
     const rows = [...budget, base({ kind: "projectexp", amount: 145000, status: "Quoted" })];
-    for (const key of ["needs", "wants", "kids"] as const) {
+    for (const key of ["needs", "wants"] as const) {
       expect(financeRows(key, rows).some((r) => r.kind === "projectexp")).toBe(false);
     }
   });
