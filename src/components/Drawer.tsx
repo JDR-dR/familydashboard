@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useDrawer } from "@/components/DrawerContext";
 import {
   CONFIDENCE, HORIZONS, INVESTMENT_TYPES, KIND_DEFS, LIFE_AREAS, PEOPLE,
-  NEED_WANT, REPEATS, SECTIONS, SLOTS, STREAMS, type Kind,
+  NEED_WANT, REPEATS, SECTIONS, SLOTS, STREAMS, catsOf, normalizeHorizon, normalizeSlot, type Kind,
 } from "@/lib/domain/kinds";
 import { addNote, archiveItem, saveItem } from "@/lib/actions/items";
 import { loadDrawerItem, type DrawerItem } from "@/lib/actions/drawer";
@@ -13,30 +13,30 @@ import { formatDate, formatWhen } from "@/lib/domain/week";
 /** Which fields each kind shows, in order. Pairs render side by side. */
 const FIELDS: Record<Kind, Array<string | [string, string]>> = {
   task: ["title", ["who", "dueDate"], ["amount", "status"], ["slot", "section"], "nextStep", "notes"],
-  income: ["title", ["category", "stream"], ["amount", "dueDate"], "confidence", "repeat", ["actual", "receivedDate"], "notes"],
-  saving: ["title", ["bucket", "category"], ["amount", "dueDate"], ["who", "status"], "repeat", "notes"],
-  bill: ["title", ["need", "category"], ["amount", "dueDate"], ["who", "status"], "repeat", "notes"],
-  onceoff: ["title", ["need", "category"], ["amount", "dueDate"], ["who", "status"], "notes"],
-  maintenance: ["title", "category", ["who", "dueDate"], ["amount", "status"], "need", "nextStep", "notes"],
-  project: ["title", ["amount", "dueDate"], ["who", "status"], "nextStep", "notes"],
-  projectexp: ["title", "projectId", ["amount", "dueDate"], ["who", "status"], "notes"],
-  medical: ["title", ["category", "provider"], ["who", "dueDate"], ["amount", "status"], "repeat", "reimbursed", "notes"],
-  investment: ["title", ["type", "stage"], ["amount", "who"], "nextStep", "dueDate", "notes"],
-  experience: ["title", "category", ["who", "dueDate"], ["amount", "stage"], "nextStep", "notes"],
-  prayer: ["title", ["who", "startedDate"], "status", "answer", "answeredDate"],
-  unbelief: ["title", ["category", "who"], ["status", "startedDate"], "truth", "notes"],
-  sowing: ["title", "purpose", ["who", "dueDate"], ["amount", "status"], "notes"],
+  income: ["title", "slot", ["category", "stream"], ["amount", "dueDate"], "confidence", "repeat", ["actual", "receivedDate"], "notes"],
+  saving: ["title", "slot", ["bucket", "category"], ["amount", "dueDate"], ["who", "status"], "repeat", "notes"],
+  bill: ["title", "slot", ["need", "category"], ["amount", "dueDate"], ["who", "status"], "repeat", "notes"],
+  onceoff: ["title", "slot", ["need", "category"], ["amount", "dueDate"], ["who", "status"], "notes"],
+  maintenance: ["title", "slot", "category", ["who", "dueDate"], ["amount", "status"], "need", "nextStep", "notes"],
+  project: ["title", "slot", ["amount", "dueDate"], ["who", "status"], "nextStep", "notes"],
+  projectexp: ["title", "slot", "projectId", ["amount", "dueDate"], ["who", "status"], "notes"],
+  medical: ["title", "slot", ["category", "provider"], ["who", "dueDate"], ["amount", "status"], "repeat", "reimbursed", "notes"],
+  investment: ["title", "slot", ["type", "stage"], ["amount", "who"], "nextStep", "dueDate", "notes"],
+  experience: ["title", "slot", "category", ["who", "dueDate"], ["amount", "stage"], "nextStep", "notes"],
+  prayer: ["title", "slot", ["who", "startedDate"], "status", "answer", "answeredDate"],
+  unbelief: ["title", "slot", ["category", "who"], ["status", "startedDate"], "truth", "notes"],
+  sowing: ["title", "slot", "purpose", ["who", "dueDate"], ["amount", "status"], "notes"],
   goal: ["title", ["turnover", "profit"], "focus", "strategy", "actions", "notes"],
-  lifegoal: ["title", ["area", "horizon"], ["who", "dueDate"], ["amount", "status"], "measure", "capex", "notes"],
+  lifegoal: ["title", "slot", ["area", "horizon"], ["who", "dueDate"], ["amount", "status"], "measure", "capex", "notes"],
   decision: ["title", ["dueDate", "section"], "notes"],
 };
 
 const LABELS: Record<string, string> = {
   title: "What", who: "Who", dueDate: "When", amount: "How much", status: "Status",
-  stage: "Stage", slot: "Discuss at", section: "Section", nextStep: "Next step",
+  stage: "Stage", slot: "When we deal with it", section: "Section", nextStep: "Next step",
   notes: "Notes", category: "Category", stream: "Type of income",
   confidence: "Confidence", actual: "Actual amount", receivedDate: "Date received",
-  repeat: "Repeats", need: "Need or want", bucket: "Goes to",
+  repeat: "Repeats", need: "Need, want or kids", bucket: "Goes to",
   capex: "Capex budget (if this is a build or a purchase)",
   type: "Type", provider: "Provider / practice",
   truth: "The truth you are standing on",
@@ -395,6 +395,7 @@ function Field({ name, item }: { name: string; item: DrawerItem }) {
       case "notes": return item.notes ?? "";
       case "category": return item.category ?? "";
       case "projectId": return item.projectId ?? "";
+      case "horizon": return normalizeHorizon(dataValue || null);
       default: return dataValue;
     }
   })();
@@ -422,7 +423,7 @@ function Field({ name, item }: { name: string; item: DrawerItem }) {
     );
   } else if (name === "slot") {
     input = (
-      <select className="fld" name="slot" defaultValue={value}>
+      <select className="fld" name="slot" defaultValue={normalizeSlot(value) ?? "This week"}>
         {SLOTS.map((option) => (
           <option key={option}>{option}</option>
         ))}
@@ -442,7 +443,10 @@ function Field({ name, item }: { name: string; item: DrawerItem }) {
     input = (
       <select className="fld" name="category" defaultValue={value}>
         <option value="">—</option>
-        {(def.categories ?? []).map((category) => (
+        {catsOf(item.kind, {
+          need: (item.data.need as string | undefined) ?? (def.defaults.need as string | undefined),
+          bucket: item.data.bucket as string | undefined,
+        }).map((category) => (
           <option key={category}>{category}</option>
         ))}
       </select>

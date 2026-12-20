@@ -5,6 +5,7 @@ import { money } from "@/lib/domain/money";
 import { toCents } from "@/lib/domain/money";
 import { formatWhen, today } from "@/lib/domain/week";
 import { weeksCarried } from "@/lib/domain/rules";
+import { categoryDef, categoryOf, slotOf } from "@/lib/domain/plan";
 
 /** The plain shape a row needs. Server components build it; client ones render it. */
 export interface RowData {
@@ -22,6 +23,12 @@ export interface RowData {
   done: boolean;
   checkable: boolean;
   markers: string;
+  /** This week, Next week or Monthly — null for records that take no slot. */
+  slot: string | null;
+  /** Whether the row offers the slot switch. */
+  slotted: boolean;
+  /** The category it belongs to, for lists that mix categories. */
+  category: string | null;
 }
 
 export interface RowExtras {
@@ -30,6 +37,8 @@ export interface RowExtras {
   steps?: Map<string, { done: number; total: number }>;
   linkCounts?: Map<string, number>;
   showCarried?: boolean;
+  /** Name the category on each row, for lists that mix them. */
+  showCategory?: boolean;
 }
 
 function personName(key: string | null, names: Record<string, string>): string {
@@ -93,8 +102,12 @@ export function toRow(item: Item, extras: RowExtras): RowData {
     status: state,
     tone: toneOf(like),
     done,
-    checkable: kind === "task",
+    // Every item can be ticked off from its row, not only tasks.
+    checkable: kind !== "decision" && kind !== "goal",
     markers,
+    slot: slotOf(like),
+    slotted: !done && categoryOf(like) !== null,
+    category: extras.showCategory && categoryOf(like) ? categoryDef(categoryOf(like)!).title : null,
   };
 }
 

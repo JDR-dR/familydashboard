@@ -43,6 +43,13 @@
       "when": 1795336304903,
       "tag": "0005_budget_per_section",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797754000000,
+      "tag": "0006_simplify_slots_and_horizons",
+      "breakpoints": true
     }
   ]
 }

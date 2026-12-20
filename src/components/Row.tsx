@@ -1,7 +1,8 @@
 "use client";
 
 import { useOptimistic, useTransition } from "react";
-import { toggleDone } from "@/lib/actions/items";
+import { setSlot, toggleDone } from "@/lib/actions/items";
+import { SLOTS } from "@/lib/domain/kinds";
 import { useDrawer } from "@/components/DrawerContext";
 import type { RowData } from "@/lib/view";
 import { formatDate } from "@/lib/domain/week";
@@ -13,6 +14,7 @@ export function Row({ row }: { row: RowData }) {
   // The tick moves immediately and stays moved while the server catches up.
   // React reverts it on its own if the write fails.
   const [done, setDone] = useOptimistic(row.done);
+  const [slot, setSlotOptimistic] = useOptimistic(row.slot);
 
   function open() {
     openItem(row.id);
@@ -22,6 +24,14 @@ export function Row({ row }: { row: RowData }) {
     startTransition(async () => {
       setDone(nextDone);
       await toggleDone(row.id, nextDone);
+    });
+  }
+
+  function move(next: string) {
+    if (next === slot) return;
+    startTransition(async () => {
+      setSlotOptimistic(next);
+      await setSlot(row.id, next);
     });
   }
 
@@ -51,8 +61,10 @@ export function Row({ row }: { row: RowData }) {
       </div>
       <div className="r-main">
         <div className="r-title">{row.title}</div>
-        {row.carried || row.sub || row.markers ? (
+        {row.carried || row.sub || row.markers || row.category ? (
           <div className="r-sub">
+            {row.category ? <span className="cat">{row.category}</span> : null}
+            {row.category && (row.carried || row.sub) ? " · " : ""}
             {row.carried ? <span className="carry">{row.carried}</span> : null}
             {row.carried && row.sub ? " · " : ""}
             {row.sub}
@@ -73,6 +85,27 @@ export function Row({ row }: { row: RowData }) {
       <div className="r-status">
         {row.status ? <span className={`pill ${row.tone}`}>{row.status}</span> : null}
       </div>
+      {row.slotted ? (
+        <div
+          className="r-slot seg"
+          role="group"
+          aria-label={`When to deal with ${row.title}`}
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          {SLOTS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              className={`${slot === option ? "on" : ""}${option === "This week" ? " tw" : ""}`}
+              aria-pressed={slot === option}
+              onClick={() => move(option)}
+            >
+              {option === "This week" ? "This wk" : option === "Next week" ? "Next wk" : "Monthly"}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -86,6 +119,7 @@ export function ListHead() {
       <span>When</span>
       <span>How much</span>
       <span style={{ textAlign: "right" }}>Status</span>
+      <span style={{ textAlign: "right" }}>When we deal with it</span>
     </div>
   );
 }

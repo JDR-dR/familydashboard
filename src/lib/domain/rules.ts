@@ -3,7 +3,7 @@
  * shapes, so every one of them is unit-tested without a database.
  */
 
-import { isDone, type Kind, type Slot } from "./kinds";
+import { isDone, normalizeSlot, type Kind, type Slot } from "./kinds";
 import { addDays, inWindow, today, weekEnd, weeksBetween, weekStart } from "./week";
 import { sumCents, toCents, type Cents } from "./money";
 
@@ -87,24 +87,25 @@ export function dueThisWeek(items: ItemLike[], now = today()): ItemLike[] {
   );
 }
 
+/** Open items of any kind in a slot. Older slot names read as the slot they now mean. */
 export function inSlot(items: ItemLike[], slot: Slot): ItemLike[] {
   return sortByDue(
     items.filter(
-      (item) => item.kind === "task" && !item.archivedAt && !isDone(item) && item.slot === slot,
+      (item) =>
+        item.kind !== "decision" && !item.archivedAt && !isDone(item) && normalizeSlot(item.slot) === slot,
     ),
   );
 }
 
 /**
- * A "Next week" task whose slot was set in an earlier week has arrived: it becomes
- * "This week". Returns the ids to roll, so the caller can write them and log the
+ * A "Next week" item, of any kind, whose slot was set in an earlier week has
+ * arrived: it becomes "This week". Returns the ids to roll, so the caller can write them and log the
  * move. Runs on read, so it is correct whenever anyone opens the app.
  */
 export function dueForRollover(items: ItemLike[], now = today()): ItemLike[] {
   const start = weekStart(now);
   return items.filter(
     (item) =>
-      item.kind === "task" &&
       !item.archivedAt &&
       !isDone(item) &&
       item.slot === "Next week" &&

@@ -51,8 +51,7 @@ describe("discuss-at slots", () => {
   it("dates new tasks by their slot", () => {
     expect(defaultDueDate("This week", NOW)).toBe("2026-10-08");
     expect(defaultDueDate("Next week", NOW)).toBe("2026-10-15");
-    expect(defaultDueDate("Monthly drive", NOW)).toBeNull();
-    expect(defaultDueDate("To decide together", NOW)).toBeNull();
+    expect(defaultDueDate("Monthly", NOW)).toBeNull();
   });
 
   it("rolls next week's tasks in once their week arrives", () => {

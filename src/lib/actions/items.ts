@@ -8,8 +8,8 @@ import { itemEvents, itemLinks, itemSteps, items, meetings, type Item } from "@/
 import { remapDiscussed } from "@/lib/domain/drives";
 import { requireSession } from "@/lib/auth";
 import { markSeen } from "@/lib/db/queries";
-import { DATA_FIELDS, itemFormSchema, meetingSchema, noteSchema } from "@/lib/schemas/item";
-import { KIND_DEFS, type Kind } from "@/lib/domain/kinds";
+import { DATA_FIELDS, itemFormSchema, meetingSchema, noteSchema, slotSchema } from "@/lib/schemas/item";
+import { KIND_DEFS, normalizeSlot, type Kind, type Slot } from "@/lib/domain/kinds";
 import { defaultDueDate, nextOccurrence } from "@/lib/domain/rules";
 import { today, weekStart } from "@/lib/domain/week";
 import { money } from "@/lib/domain/money";
@@ -108,7 +108,8 @@ export async function saveItem(formData: FormData): Promise<ActionResult> {
     status: def.stateField === "status" ? values.status : null,
     stage: def.stateField === "stage" ? values.stage : null,
     section: values.section ?? def.section,
-    slot: kind === "task" ? values.slot ?? "This week" : null,
+    // Every item carries a slot. A form that leaves it out keeps the one it had.
+    slot: kind === "decision" ? null : (values.slot as string | null),
     nextStep: values.nextStep,
     notes: values.notes,
     category: values.category,
@@ -129,6 +130,9 @@ export async function saveItem(formData: FormData): Promise<ActionResult> {
     : undefined;
 
   const itemId = existing?.id ?? newId();
+  if (kind !== "decision" && !base.slot) {
+    base.slot = normalizeSlot(existing?.slot) ?? "This week";
+  }
 
   await db.transaction(async (tx) => {
     if (existing) {
@@ -271,13 +275,23 @@ export async function toggleDone(itemId: string, done: boolean): Promise<ActionR
   if (!item) return { ok: false, error: "That item is gone" };
 
   const def = KIND_DEFS[item.kind as Kind];
-  const nextState = done ? def.done[0] : def.states.find((state) => def.action.includes(state)) ?? def.states[0];
+  // Income has no states: it is done once it has been received.
+  const isIncome = item.kind === "income";
+  if (!isIncome && !def.states.length) return { ok: false, error: "That cannot be ticked off" };
+  const nextState = isIncome
+    ? (done ? "Received" : "Expected")
+    : done ? def.done[0] : def.states.find((state) => def.action.includes(state)) ?? def.states[0];
+  const data = { ...(item.data as Record<string, unknown>) };
+  if (isIncome) {
+    if (done) data.receivedDate = data.receivedDate ?? today();
+    else { delete data.receivedDate; delete data.actual; }
+  }
 
   await db.transaction(async (tx) => {
     await tx
       .update(items)
       .set({
-        [def.stateField]: nextState,
+        ...(isIncome ? { data } : { [def.stateField]: nextState }),
         doneAt: done ? today() : null,
         updatedAt: new Date(),
         updatedBy: session.user.id,
@@ -296,6 +310,47 @@ export async function toggleDone(itemId: string, done: boolean): Promise<ActionR
   return { ok: true };
 }
 
+/**
+ * Moving an item between This week, Next week and Monthly straight from its row.
+ * Writes its activity event in the same transaction, like every other write.
+ */
+export async function setSlot(itemId: string, slot: string): Promise<ActionResult> {
+  const session = await requireSession();
+  const parsed = slotSchema.safeParse({ itemId, slot });
+  if (!parsed.success) return { ok: false, error: "That is not a slot" };
+  const [item] = await db
+    .select()
+    .from(items)
+    .where(and(eq(items.id, parsed.data.itemId), eq(items.householdId, session.householdId)))
+    .limit(1);
+  if (!item) return { ok: false, error: "That item is gone" };
+  if (item.kind === "decision") return { ok: false, error: "A decision has no slot" };
+  const next = parsed.data.slot;
+  if (normalizeSlot(item.slot) === next && item.slot === next) return { ok: true };
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(items)
+      .set({
+        slot: next,
+        slotWeek: next === "Next week" ? weekStart(today()) : null,
+        updatedAt: new Date(),
+        updatedBy: session.user.id,
+      })
+      .where(eq(items.id, item.id));
+    await tx.insert(itemEvents).values({
+      householdId: session.householdId,
+      itemId: item.id,
+      userId: session.user.id,
+      type: "updated",
+      summary: `→ ${next}`,
+    });
+  });
+
+  refreshEverything();
+  return { ok: true, itemId: item.id };
+}
+
 export async function quickAddTask(formData: FormData): Promise<ActionResult> {
   const session = await requireSession();
   const title = String(formData.get("title") ?? "").trim();
@@ -305,10 +360,7 @@ export async function quickAddTask(formData: FormData): Promise<ActionResult> {
   const whoRaw = String(formData.get("who") ?? "");
   const amountRaw = String(formData.get("amount") ?? "").replace(/[^0-9.-]/g, "");
   const dueRaw = String(formData.get("dueDate") ?? "");
-  const slotValue = (["This week", "Next week", "Monthly drive", "To decide together"] as const)
-    .includes(slot as never)
-    ? (slot as "This week" | "Next week" | "Monthly drive" | "To decide together")
-    : "This week";
+  const slotValue: Slot = normalizeSlot(slot) ?? "This week";
 
   const itemId = newId();
   await db.transaction(async (tx) => {

@@ -41,8 +41,8 @@ export default async function GoalsPage() {
         <div>
           <h1>Goals</h1>
           <p>
-            Where you are heading over one, three and five years — and the steps you
-            agreed to get there.
+            Where you are heading over one, two and three years — and the steps you
+            agreed to get there. Reviewed at the monthly meeting.
           </p>
         </div>
         <AddLink kind="lifegoal" label="+ Goal" className="btn acc" />

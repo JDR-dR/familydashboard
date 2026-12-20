@@ -1,71 +1,66 @@
 import Link from "next/link";
 import { loadScreen, pick } from "@/lib/page-data";
-import { unseenCount } from "@/lib/db/queries";
-import { capexOutstanding, monthlyBudget, sectionMoney } from "@/lib/domain/finance";
-import { carriedOver, dueThisWeek } from "@/lib/domain/rules";
-import { isDone } from "@/lib/domain/kinds";
-import { money, moneyShort, sumCents, toCents } from "@/lib/domain/money";
-import { formatDate, today, weekEnd, weekStart } from "@/lib/domain/week";
+import { monthlyBudget } from "@/lib/domain/finance";
+import { categoryOf, openInCategory, openInSlot, totalOf } from "@/lib/domain/plan";
+import { HORIZONS, isDone, normalizeHorizon } from "@/lib/domain/kinds";
+import { money } from "@/lib/domain/money";
+import {
+  addDays, daysUntil, formatDate, formatLongDate, nextMonthlyMeeting, nextWeeklyMeeting,
+  today, weekEnd, weekStart,
+} from "@/lib/domain/week";
 import { toRows } from "@/lib/view";
-import { AddLink, ItemList } from "@/components/Row";
+import { ItemList } from "@/components/Row";
 
 export const dynamic = "force-dynamic";
 
 /**
- * One tile per part of the household, each a way in.
- *
- * The money tiles are the household's own budget figures, typed in from the real
- * budgeting tool rather than worked out from the records here. A thirty-day cash
- * view reads as a disaster the moment a capex quote lands in it, and adding up
- * the records here would only ever be a partial picture of a budget kept
- * elsewhere.
+ * The summary: what is on this week, what is set for the monthly meeting, what
+ * the month looks like against the budget, and the amounts coming up.
  */
 export default async function Overview() {
   const screen = await loadScreen();
   const now = today();
-  const start = weekStart(now);
-  const end = weekEnd(now);
 
-  const carried = carriedOver(screen.likes, now);
-  const week = dueThisWeek(screen.likes, now);
+  const thisWeek = openInSlot(screen.likes, "This week", now);
+  const nextWeek = openInSlot(screen.likes, "Next week", now);
+  const monthly = openInSlot(screen.likes, "Monthly", now);
+  const weekly = nextWeeklyMeeting(now);
+  const monthlyDate = nextMonthlyMeeting(now);
 
   const budget = monthlyBudget(screen.household?.budget ?? null);
-  // Without an income figure there is nothing to be short against.
   const hasIncome = Boolean((screen.household?.budget?.income ?? "").trim());
-  const capex = capexOutstanding(screen.likes);
-  // What has actually come up on the spending screens, which is what the amounts
-  // next to tasks are for: weighing them before they become commitments.
-  const onTheTable = (["needs", "wants", "medical"] as const).reduce(
-    (total, key) => total + sectionMoney(key, screen.likes, screen.household?.budget ?? null).open,
-    0,
-  );
 
-  const goals = screen.likes.filter((item) => item.kind === "lifegoal" && !isDone(item));
-  const onTrack = goals.filter((item) => item.status === "On track").length;
-  const atRisk = goals.filter((item) => item.status === "At risk").length;
+  const goals = openInCategory(screen.likes, "goals").filter((item) => item.kind === "lifegoal");
 
-  const deals = screen.likes.filter((item) => item.kind === "investment" && !isDone(item));
-  const prayers = screen.likes.filter((item) => item.kind === "prayer" && !isDone(item)).length;
-  const unbelief = screen.likes.filter((item) => item.kind === "unbelief" && !isDone(item)).length;
-  const committedGiving = sumCents(
-    screen.likes.filter((item) => item.kind === "sowing" && item.status === "Committed").map((i) => i.amount),
-  );
-  const experiences = screen.likes.filter((item) => item.kind === "experience" && !isDone(item));
-  const booked = experiences.filter((item) => item.stage === "Booked").length;
+  // Amounts coming up: anything with an amount, dated in the next 30 days, plus
+  // anything overdue from the last two months. Prayer carries no amounts.
+  const horizon = addDays(now, 30);
+  const from = addDays(now, -60);
+  const coming = screen.likes
+    .filter(
+      (item) =>
+        !item.archivedAt &&
+        !isDone(item) &&
+        item.dueDate &&
+        item.dueDate <= horizon &&
+        item.dueDate >= from &&
+        categoryOf(item) &&
+        categoryOf(item) !== "prayer",
+    )
+    .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""));
 
-  const unseen = await unseenCount(screen.householdId, screen.session.user.id);
+  const days = (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
 
   const Tile = ({
-    href, title, value, line, sub, tone,
+    href, title, value, line, sub, act,
   }: {
-    href: string; title: string; value: string | number; line: string;
-    sub?: string; tone?: "acc" | "neg" | "pos";
+    href: string; title: string; value: string | number; line: string; sub?: string; act?: boolean;
   }) => (
-    <Link href={href} className="ov">
-      <div className="t">{title}</div>
-      <div className={`v${tone ? ` ${tone}` : ""}`}>{value}</div>
-      <div className="l">{line}</div>
-      {sub ? <div className="s">{sub}</div> : null}
+    <Link href={href} className={`ov${act ? " act" : ""}`}>
+      <div className="l">{title}</div>
+      <div className="v">{value}</div>
+      <div className="s">{line}</div>
+      {sub ? <div className="s muted">{sub}</div> : null}
     </Link>
   );
 
@@ -75,121 +70,68 @@ export default async function Overview() {
         <div>
           <h1>Overview</h1>
           <p>
-            Friday {formatDate(start)} to Thursday {formatDate(end)}
-            {unseen ? ` · ${unseen} update${unseen > 1 ? "s" : ""} since you last looked` : ""}
+            Friday {formatDate(weekStart(now))} to Thursday {formatDate(weekEnd(now))}
           </p>
         </div>
-        <AddLink kind="task" label="+ Task" className="btn acc" />
       </div>
 
       <div className="ovgrid">
         <Tile
           href="/weekly"
-          title="This week"
-          value={week.length + carried.length}
-          line={`${week.length} due, ${carried.length} carried`}
-          sub={carried.length ? "Carried items open the Weekly Drive" : "Nothing carried over"}
-          tone={carried.length ? "acc" : undefined}
+          title={`W · ${daysUntil(weekly, now) === 0 ? "today" : formatLongDate(weekly).split(" ")[0]}`}
+          value={thisWeek.length}
+          line={`on this week · ${money(totalOf(thisWeek))}`}
+          sub={`${nextWeek.length} lined up for next week`}
+          act={thisWeek.length > 0}
         />
         <Tile
-          href="/finance/needs"
-          title="Monthly budget"
-          value={budget.committed ? money(budget.committed) : "—"}
-          line={
-            budget.committed
-              ? `${money(budget.needs)} needs · ${money(budget.wants)} wants · ${money(budget.medical)} medical`
-              : "No budget figures typed in yet"
-          }
-          sub={
-            budget.investments + budget.efund
-              ? `plus ${money(budget.investments + budget.efund)} put away each month`
-              : "Set each section from your budget"
-          }
+          href="/monthly"
+          title={`M · ${formatDate(monthlyDate)}`}
+          value={monthly.length}
+          line={`set for the month · ${money(totalOf(monthly))}`}
+          sub={`The 26th, ${days(daysUntil(monthlyDate, now))}`}
         />
         <Tile
           href="/finance/income"
-          title={hasIncome && budget.leftOver < 0 ? "Short each month" : "Left over each month"}
+          title={hasIncome && budget.leftOver < 0 ? "Short each month" : "Left each month"}
           value={hasIncome ? money(budget.leftOver) : "—"}
-          line={
-            hasIncome
-              ? `${money(budget.income)} in · ${money(budget.committed)} committed`
-              : "Type in what comes in each month"
-          }
-          sub={
-            budget.complete
-              ? capex
-                ? `${money(capex)} of capex sits outside this`
-                : "No capex committed outside the budget"
-              : "Some sections have no figure yet"
-          }
-          tone={hasIncome ? (budget.leftOver < 0 ? "neg" : "pos") : undefined}
-        />
-        <Tile
-          href="/finance/wants"
-          title="On the table"
-          value={money(onTheTable)}
-          line="Open costs across the money screens"
-          sub={
-            capex ? `plus ${money(capex)} of capex on goals` : "Amounts help you weigh them"
-          }
+          line={hasIncome ? `${money(budget.income)} in · ${money(budget.committed)} committed` : "Type in the income figure"}
+          sub={budget.complete ? "From the budget figures" : "Some sections have no figure yet"}
         />
         <Tile
           href="/goals"
           title="Goals"
-          value={`${onTrack}/${goals.length}`}
-          line="On track"
-          sub={atRisk ? `${atRisk} at risk` : "Nothing flagged at risk"}
-          tone={atRisk ? "acc" : undefined}
-        />
-        <Tile
-          href="/deals/business"
-          title="NAV"
-          value={moneyShort(sumCents(deals.map((item) => item.amount)))}
-          line={`${deals.length} open opportunit${deals.length === 1 ? "y" : "ies"}`}
-          sub="Business, property and stocks"
-        />
-        <Tile
-          href="/prayer"
-          title="Kingdom"
-          value={prayers}
-          line={`${prayers} being prayed`}
-          sub={`${unbelief} named as unbelief${committedGiving ? ` · ${money(committedGiving)} committed` : ""}`}
-        />
-        <Tile
-          href="/experiences"
-          title="Experiences"
-          value={experiences.length}
-          line={`${booked} booked`}
-          sub={experiences.length ? "Things to look forward to" : "Nothing being planned"}
+          value={goals.length}
+          line="open, over 1 to 3 years"
+          sub={HORIZONS.map((h) => `${h}: ${goals.filter((g) => normalizeHorizon(g.horizon) === h).length}`).join(" · ")}
         />
       </div>
 
-      {carried.length ? (
-        <div className="block" style={{ marginTop: 34 }}>
-          <div className="bh">
-            <div>
-              <h2 className="st">Carried over</h2>
-              <div className="note">Not finished last week. These open the Weekly Drive.</div>
-            </div>
-            <Link className="link" href="/weekly">
-              Weekly Drive
-            </Link>
+      <div className="block">
+        <div className="bh">
+          <div>
+            <h2 className="st">This week</h2>
+            <div className="note">Everything set for this week, across every category.</div>
           </div>
-          <ItemList rows={toRows(pick(screen, carried.slice(0, 6)), { ...screen.extras, showCarried: true })} />
+          <span className="note">{money(totalOf(thisWeek))}</span>
         </div>
-      ) : null}
+        <ItemList
+          rows={toRows(pick(screen, thisWeek), { ...screen.extras, showCategory: true })}
+          empty="Nothing set for this week yet."
+        />
+      </div>
 
       <div className="block">
         <div className="bh">
-          <h2 className="st">Due this week</h2>
-          <Link className="link" href="/tasks">
-            All tasks
-          </Link>
+          <div>
+            <h2 className="st">Amounts coming up</h2>
+            <div className="note">Anything dated in the next 30 days, and anything overdue.</div>
+          </div>
+          <span className="note">{money(totalOf(coming))}</span>
         </div>
         <ItemList
-          rows={toRows(pick(screen, week.slice(0, 8)), screen.extras)}
-          empty="Nothing due this week yet."
-          addKind="task"
+          rows={toRows(pick(screen, coming), { ...screen.extras, showCategory: true })}
+          empty="No amounts dated in the next 30 days."
         />
       </div>
     </>
