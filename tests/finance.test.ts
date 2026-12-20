@@ -3,7 +3,7 @@ import {
   capexOutstanding, financeCategories, financeDefaults, financeRows, monthlyBudget,
   openTotal, sectionMoney, type Budget,
 } from "@/lib/domain/finance";
-import { catsOf, HORIZONS } from "@/lib/domain/kinds";
+import { catsOf, HORIZONS, normalizeHorizon } from "@/lib/domain/kinds";
 import type { ItemLike } from "@/lib/domain/rules";
 import type { Kind } from "@/lib/domain/kinds";
 
@@ -22,6 +22,7 @@ const typed: Budget = {
   needs: "75539.00",
   wants: "12750.00",
   medical: "8000.00",
+  kids: "0.00",
 };
 
 /* The lines behind those figures, used to check which screen owns what. */
@@ -55,19 +56,19 @@ const budget: ItemLike[] = [
 describe("the totals reconcile to the budget", () => {
   const b = monthlyBudget(typed);
   it("income is R111,500", () => expect(b.income).toBe(11_150_000));
-  it("investments are R7,600", () => expect(b.investments).toBe(760_000));
-  it("the emergency fund is R4,000", () => expect(b.efund).toBe(400_000));
-  it("needs are R75,539", () => expect(b.needs).toBe(7_553_900));
-  it("wants are R12,750 once medical has its own screen", () => expect(b.wants).toBe(1_275_000));
-  it("medical is R8,000", () => expect(b.medical).toBe(800_000));
+  it("investments are R7,600 plus the R4,000 emergency fund typed in before it was folded in", () =>
+    expect(b.investments).toBe(1_160_000));
+  it("needs are R75,539 plus the R8,000 medical typed in before it was folded in", () =>
+    expect(b.needs).toBe(8_353_900));
+  it("wants are R12,750", () => expect(b.wants).toBe(1_275_000));
+  it("a kids figure typed in before Kids was folded into Needs is added to needs", () =>
+    expect(monthlyBudget({ ...typed, kids: "1000.00" }).needs).toBe(8_353_900 + 100_000));
   it("committed is R107,889, leaving R3,611 — the budget's own summary line", () => {
     expect(b.committed).toBe(10_788_900);
     // Cell B13 of the spreadsheet: "Left over / short", R3,611.
     expect(b.leftOver).toBe(361_100);
   });
-  it("wants plus medical is the budget's own R20,750", () => {
-    expect(b.wants + b.medical).toBe(2_075_000);
-  });
+
 });
 
 describe("a section not typed in is not the same as zero", () => {
@@ -113,14 +114,24 @@ describe("what is on the table against what is budgeted", () => {
 });
 
 describe("which screen owns what", () => {
-  it("splits saving by its bucket, defaulting to investments", () => {
+  it("puts every saving, the emergency fund included, and every deal under investments", () => {
     const rows = [
       base({ kind: "saving", bucket: "Investments", amount: 100 }),
       base({ kind: "saving", bucket: "Emergency fund", amount: 200 }),
       base({ kind: "saving", amount: 300 }),
+      base({ kind: "investment", stage: "Research", amount: 400 }),
     ];
-    expect(financeRows("investments", rows)).toHaveLength(2);
-    expect(financeRows("efund", rows)).toHaveLength(1);
+    expect(financeRows("investments", rows)).toHaveLength(4);
+  });
+
+  it("puts medical and kids' costs under needs", () => {
+    const rows = [
+      base({ kind: "medical", amount: 1, status: "To pay" }),
+      base({ kind: "bill", need: "Kids", amount: 1 }),
+      base({ kind: "onceoff", need: "Kids", amount: 1 }),
+    ];
+    expect(financeRows("needs", rows)).toHaveLength(3);
+    expect(financeRows("wants", rows)).toHaveLength(0);
   });
 
   it("splits expenses by need or want across all three expense kinds", () => {
@@ -141,12 +152,12 @@ describe("which screen owns what", () => {
 
   it("gives a new record the defaults of the screen it was added from", () => {
     expect(financeDefaults("wants")).toEqual({ need: "Want" });
-    expect(financeDefaults("efund")).toEqual({ bucket: "Emergency fund" });
+    expect(financeDefaults("needs")).toEqual({ need: "Need" });
     expect(financeDefaults("income")).toEqual({});
   });
 
   it("every screen offers somewhere for an off-budget item to land", () => {
-    for (const key of ["needs", "wants", "medical", "income"] as const) {
+    for (const key of ["needs", "wants", "income", "investments"] as const) {
       expect(financeCategories(key).some((c) => /other/i.test(c))).toBe(true);
     }
   });
@@ -177,14 +188,21 @@ describe("capex sits outside the monthly budget", () => {
 
   it("is never part of a section's open total", () => {
     const rows = [...budget, base({ kind: "projectexp", amount: 145000, status: "Quoted" })];
-    for (const key of ["needs", "wants", "medical"] as const) {
+    for (const key of ["needs", "wants"] as const) {
       expect(financeRows(key, rows).some((r) => r.kind === "projectexp")).toBe(false);
     }
   });
 });
 
 describe("horizons", () => {
-  it("are one, three and five years", () => {
-    expect([...HORIZONS]).toEqual(["1 year", "3 years", "5 years"]);
+  it("are one, two and three years", () => {
+    expect([...HORIZONS]).toEqual(["1 year", "2 years", "3 years"]);
+  });
+
+  it("read anything further out as three years", () => {
+    expect(normalizeHorizon("5 years")).toBe("3 years");
+    expect(normalizeHorizon("Lifetime")).toBe("3 years");
+    expect(normalizeHorizon(null)).toBe("1 year");
+    expect(normalizeHorizon("2 years")).toBe("2 years");
   });
 });

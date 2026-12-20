@@ -31,6 +31,13 @@ export default async function SettingsPage() {
         }))}
         personOptions={Object.entries(PEOPLE).map(([key, label]) => ({ key, label }))}
       />
+
+      {/* On a phone the sidebar is hidden, so signing out lives here too. */}
+      <form action="/api/signout" method="post" className="signout-m">
+        <button type="submit" className="btn">
+          Sign out of {screen.session.user.name}
+        </button>
+      </form>
     </>
   );
 }

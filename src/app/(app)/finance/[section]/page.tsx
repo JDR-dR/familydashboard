@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { loadScreen, pick } from "@/lib/page-data";
 import {
   FINANCE_KEYS, FINANCE_SECTIONS, financeCategories, financeDefaults, financeRows,
@@ -28,6 +28,9 @@ export default async function FinancePage({
   params: Promise<{ section: string }>;
 }) {
   const { section } = await params;
+  // The emergency fund now sits under Investments, and medical under Needs.
+  if (section === "efund") redirect("/finance/investments");
+  if (section === "medical" || section === "kids") redirect("/finance/needs");
   if (!(FINANCE_KEYS as readonly string[]).includes(section)) notFound();
   const key = section as FinanceKey;
   const meta = financeSection(key);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { KINDS, SECTIONS, SLOTS, PEOPLE } from "@/lib/domain/kinds";
+import { KINDS, SECTIONS, SLOTS, PEOPLE, normalizeSlot } from "@/lib/domain/kinds";
 
 const optionalString = z
   .string()
@@ -47,9 +47,7 @@ export const itemFormSchema = z.object({
   slot: z
     .string()
     .optional()
-    .transform((value) =>
-      value && (SLOTS as readonly string[]).includes(value) ? value : null,
-    ),
+    .transform((value) => normalizeSlot(value)),
   nextStep: optionalString,
   notes: optionalString,
   category: optionalString,
@@ -151,7 +149,7 @@ export const namesSchema = z.object({
  * it back to "not set", which is not the same as zero.
  */
 export const sectionBudgetSchema = z.object({
-  section: z.enum(["income", "investments", "efund", "needs", "wants", "medical"]),
+  section: z.enum(["income", "investments", "needs", "wants"]),
   amount: optionalMoney,
 });
 
@@ -167,4 +165,10 @@ export const goalStepSchema = z.object({
   itemId: z.string().trim().min(1),
   stepId: z.string().trim().min(1),
   done: z.coerce.boolean(),
+});
+
+/** Moving an item between This week, Next week and Monthly from its row. */
+export const slotSchema = z.object({
+  itemId: z.string().trim().min(1).max(64),
+  slot: z.enum(SLOTS),
 });

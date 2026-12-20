@@ -1,263 +1,237 @@
-import Link from "next/link";
-import { howManyDiscussed, stepPos, stepProps } from "@/lib/domain/drives";
 import { loadScreen, pick } from "@/lib/page-data";
 import { getMeeting } from "@/lib/db/queries";
-import { inSlot, incomeSplit, incomeWindow } from "@/lib/domain/rules";
-import { isDone } from "@/lib/domain/kinds";
-import { money, moneyShort, percent, sumCents, toCents } from "@/lib/domain/money";
+import { monthlyBudget } from "@/lib/domain/finance";
 import {
-  formatMonth, inWindow, monthEnd, monthKey, monthStart, today,
+  CATEGORIES, categoryOf, groupByCategory, openInCategory, openInSlot, totalOf, type CategoryKey,
+} from "@/lib/domain/plan";
+import { HORIZONS, normalizeHorizon } from "@/lib/domain/kinds";
+import { money } from "@/lib/domain/money";
+import {
+  addDays, daysUntil, formatLongDate, formatMonth, monthBeingSet, monthKey, monthStart,
+  nextMonthlyMeeting, today,
 } from "@/lib/domain/week";
+import type { ItemLike } from "@/lib/domain/rules";
 import { toRows } from "@/lib/view";
 import { AddLink, ItemList } from "@/components/Row";
-import { MeetingNotes, StepHeader } from "@/components/Meeting";
-import { DriveRail, FlowEditor } from "@/components/Drive";
-import { HORIZONS } from "@/lib/domain/kinds";
+import { MeetingNotes } from "@/components/Meeting";
+import type { ScreenData } from "@/lib/page-data";
 
 export const dynamic = "force-dynamic";
 
+const inDays = (n: number) => (n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`);
+const ADD_KIND: Partial<Record<CategoryKey, string>> = {
+  goals: "lifegoal", experiences: "experience", prayer: "prayer",
+};
 
-export default async function MonthlyDrive(props: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const editFlow = Boolean((await props.searchParams).flow);
-  const screen = await loadScreen();
-  const now = today();
-  const start = monthStart(now);
-  const end = monthEnd(now);
-  const meeting = await getMeeting(screen.householdId, "month", start);
-  const discussed = meeting?.discussed ?? {};
-  const order = screen.household?.driveOrder ?? null;
-  const flow = howManyDiscussed("month", discussed, order);
-
-  const { likes, items, extras } = screen;
-
-  const huddle = inSlot(likes, "Monthly drive");
-  const parked = inSlot(likes, "To decide together");
-
-  const goals = items.filter((item) => item.kind === "lifegoal" && !isDone({ ...item, kind: "lifegoal" } as never));
-  // Strategy has no records of its own any more: the business goals carry the
-  // steps that used to be strategy cards.
-  const strategy = screen.likes.filter(
-    (item) => item.kind === "lifegoal" && item.area === "Business" && !isDone(item),
+function Step({
+  n, title, hint, right, children,
+}: {
+  n: number; title: string; hint: string; right?: React.ReactNode; children: React.ReactNode;
+}) {
+  return (
+    <section className="mstep">
+      <div className="bh">
+        <div className="head">
+          <span className="n">{n}</span>
+          <div>
+            <h2 className="st">{title}</h2>
+            <div className="note">{hint}</div>
+          </div>
+        </div>
+        {right}
+      </div>
+      {children}
+    </section>
   );
+}
 
-  const received = likes.filter(
-    (item) => item.kind === "income" && isDone(item) && inWindow(item.receivedDate ?? item.dueDate, start, end),
-  );
-  const split = incomeSplit(received);
-
-  const paidKinds = ["bill", "onceoff", "maintenance", "sowing", "projectexp", "medical"];
-  const paid = likes.filter(
-    (item) => paidKinds.includes(item.kind) && isDone(item) && inWindow(item.dueDate, start, end),
-  );
-  const paidTotal = sumCents(paid.map((item) => item.amount));
-  const surplus = split.total - paidTotal;
-
-  const openDeals = likes.filter((item) => item.kind === "investment" && !isDone(item));
-  const pipeline = sumCents(openDeals.map((item) => item.amount));
-  const booked = likes.filter((item) => item.kind === "experience" && item.stage === "Booked").length;
-  const openGoals = likes.filter((item) => item.kind === "lifegoal" && !isDone(item));
-  const onTrack = openGoals.filter((item) => item.status === "On track").length;
-
-  const decisions = items.filter(
-    (item) => item.kind === "decision" && inWindow(item.dueDate, start, end),
-  );
-  const goalTasks = likes.filter(
-    (item) => item.kind === "task" && item.section === "goals" && !isDone(item),
-  );
-
+/** Items split by category, life first, each with its own small heading. */
+function Grouped({ screen, items, empty }: { screen: ScreenData; items: ItemLike[]; empty: string }) {
+  const groups = groupByCategory(items, CATEGORIES);
+  if (!groups.length) return <ItemList rows={[]} empty={empty} />;
   return (
     <>
+      {groups.map(({ category, items: its }) => (
+        <div className="block" key={category.key}>
+          <div className="bh">
+            <h2 className="st">{category.title}</h2>
+            <span className="note">
+              {its.length} item{its.length === 1 ? "" : "s"}
+              {totalOf(its) ? ` · ${money(totalOf(its))}` : ""}
+            </span>
+          </div>
+          <ItemList rows={toRows(pick(screen, its), screen.extras)} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+/**
+ * M — the monthly meeting, on the 26th. Life first: a review of goals,
+ * experiences and prayer. Then the weekly, as it stands. Then finance, and the
+ * month ahead is set: everything marked Monthly, read against the budget.
+ */
+export default async function MonthlyMeeting() {
+  const screen = await loadScreen();
+  const now = today();
+  const meetingDate = nextMonthlyMeeting(now);
+  const periodStart = monthStart(meetingDate);
+  const nextMonth = monthBeingSet(now);
+  const nextMonthName = formatMonth(monthKey(nextMonth)).split(" ")[0];
+  const meeting = await getMeeting(screen.householdId, "month", periodStart);
+
+  const { likes } = screen;
+  const since = addDays(meetingDate, -31);
+  const doneSince = (key: CategoryKey) =>
+    screen.items.filter(
+      (item) => item.doneAt && item.doneAt >= since && categoryOf(likes.find((l) => l.id === item.id)!) === key,
+    );
+
+  const thisWeek = openInSlot(likes, "This week", now);
+  const nextWeek = openInSlot(likes, "Next week", now);
+  const monthly = openInSlot(likes, "Monthly", now);
+  const budget = monthlyBudget(screen.household?.budget ?? null);
+  const hasIncome = Boolean((screen.household?.budget?.income ?? "").trim());
+
+  const review = (key: CategoryKey, n: number, hint: string, doneLabel: string) => {
+    const open = openInCategory(likes, key);
+    const done = doneSince(key);
+    const title = CATEGORIES.find((c) => c.key === key)!.title;
+    const goals = key === "goals" ? open.filter((item) => item.kind === "lifegoal") : [];
+    const rest = key === "goals" ? open.filter((item) => item.kind !== "lifegoal") : open;
+    return (
+      <Step
+        n={n}
+        title={`${title} review`}
+        hint={hint}
+        right={
+          ADD_KIND[key] ? (
+            <AddLink kind={ADD_KIND[key]!} label={`+ ${title.replace(/s$/, "")}`} extra={{ slot: "Monthly" }} />
+          ) : null
+        }
+      >
+        {HORIZONS.map((horizon) => {
+          const slice = goals.filter((goal) => normalizeHorizon(goal.horizon) === horizon);
+          if (!slice.length) return null;
+          return (
+            <div key={horizon}>
+              <div className="subh">{horizon}</div>
+              <ItemList rows={toRows(pick(screen, slice), screen.extras)} />
+            </div>
+          );
+        })}
+        {rest.length || !goals.length ? (
+          <>
+            {goals.length ? <div className="subh">Actions on goals</div> : null}
+            <ItemList rows={toRows(pick(screen, rest), screen.extras)} empty="Nothing open." />
+          </>
+        ) : null}
+        {done.length ? (
+          <details className="more">
+            <summary>
+              {doneLabel} this past month ({done.length})
+            </summary>
+            <ItemList rows={toRows(done, screen.extras)} />
+          </details>
+        ) : null}
+      </Step>
+    );
+  };
+
+  return (
+    <div className="life">
       <div className="ph">
         <div>
-          <h1>Monthly Drive</h1>
-          <p>{formatMonth(monthKey(now))} · the longer conversation, once a month</p>
+          <h1>Monthly meeting</h1>
+          <p>On the 26th of every month: life first, then the weekly and the finances for {nextMonthName}</p>
         </div>
-        <div className="small muted">
-          {flow.done} of {flow.total} discussed
+        <AddLink kind="task" label={`+ Task for ${nextMonthName}`} className="btn acc" extra={{ slot: "Monthly" }} />
+      </div>
+
+      <div className="meetbar">
+        <div className="badge">M</div>
+        <div className="when">
+          <b>{formatLongDate(meetingDate)}</b>
+          <span>Next monthly meeting, {inDays(daysUntil(meetingDate, now))}</span>
+        </div>
+        <div className="fig">
+          <b>{monthly.length}</b>
+          <span>
+            item{monthly.length === 1 ? "" : "s"} set for {nextMonthName}
+          </span>
         </div>
       </div>
 
-      <FlowEditor period="month" order={order} open={editFlow} />
+      {review("goals", 1, "Where each 1, 2 and 3 year goal stands. Anything that needs action, set it for this week or next week.", "Achieved")}
+      {review("experiences", 2, "What is coming up, what to book, and what we want to do next.", "Done")}
+      {review("prayer", 3, "What we are still praying for, and what has been answered.", "Answered")}
 
-      <div className="meet">
-        <div className="stepflow">
-          <section
-              className={`step${discussed["parked"] ? " done" : ""}`}
-              id="step-parked"
-              style={{ order: stepPos("month", "parked", order) }}
-              hidden={!stepPos("month", "parked", order)}
-            >
-              <StepHeader
-                {...stepProps("month", "parked", order)}
-                discussed={Boolean(discussed["parked"])}
-                periodStart={start}
-              >
-              <Link className="link" href="/tasks?filter=huddle">
-                All tasks
-              </Link>
-            </StepHeader>
+      <Step
+        n={4}
+        title="The weekly"
+        hint="This week and next week, life first and then finance."
+        right={<span className="note">{money(totalOf(thisWeek))}</span>}
+      >
+        <Grouped screen={screen} items={thisWeek} empty="Nothing set for this week." />
+        {nextWeek.length ? (
+          <details className="more">
+            <summary>
+              Next week ({nextWeek.length}) · {money(totalOf(nextWeek))}
+            </summary>
             <ItemList
-              rows={toRows(pick(screen, huddle), extras)}
-              empty="Nothing parked for this month."
-              addKind="task"
+              rows={toRows(
+                pick(screen, groupByCategory(nextWeek, CATEGORIES).flatMap((g) => g.items)),
+                { ...screen.extras, showCategory: true },
+              )}
             />
-            {parked.length ? (
-              <details className="more">
-                <summary>Still waiting for a joint decision ({parked.length})</summary>
-                <ItemList rows={toRows(pick(screen, parked), extras)} />
-              </details>
-            ) : null}
-          </section>
+          </details>
+        ) : null}
+      </Step>
 
-          <section
-              className={`step${discussed["goals"] ? " done" : ""}`}
-              id="step-goals"
-              style={{ order: stepPos("month", "goals", order) }}
-              hidden={!stepPos("month", "goals", order)}
-            >
-              <StepHeader
-                {...stepProps("month", "goals", order)}
-                discussed={Boolean(discussed["goals"])}
-                periodStart={start}
-              >
-              <Link className="link" href="/goals">
-                Open goals
-              </Link>
-            </StepHeader>
-            {HORIZONS.map((horizon) => {
-              const slice = goals.filter(
-                (goal) => ((goal.data as Record<string, unknown>).horizon ?? "This year") === horizon,
-              );
-              if (!slice.length) return null;
-              return (
-                <div key={horizon} style={{ marginBottom: 14 }}>
-                  <h3 style={{ margin: "14px 0 8px", fontWeight: 500, color: "var(--muted)" }}>
-                    {horizon}
-                  </h3>
-                  <ItemList rows={toRows(slice, extras)} />
-                </div>
-              );
-            })}
-            {goals.length === 0 ? (
-              <ItemList rows={[]} empty="No goals captured yet. Start with the three that matter most this year." addKind="lifegoal" />
-            ) : null}
-          </section>
-
-          <section
-              className={`step${discussed["business"] ? " done" : ""}`}
-              id="step-business"
-              style={{ order: stepPos("month", "business", order) }}
-              hidden={!stepPos("month", "business", order)}
-            >
-              <StepHeader
-                {...stepProps("month", "business", order)}
-                discussed={Boolean(discussed["business"])}
-                periodStart={start}
-              >
-              <Link className="link" href="/goals">
-                Open goals
-              </Link>
-            </StepHeader>
-            {strategy.length ? (
-              <ItemList rows={toRows(pick(screen, strategy), extras)} />
-            ) : (
-              <ItemList rows={[]} empty="Add a goal for each business or area you are driving." addKind="lifegoal" />
-            )}
-            {goalTasks.length ? (
-              <div style={{ marginTop: 14 }}>
-                <ItemList rows={toRows(pick(screen, goalTasks), extras)} />
-              </div>
-            ) : null}
-          </section>
-
-          <section
-              className={`step${discussed["numbers"] ? " done" : ""}`}
-              id="step-numbers"
-              style={{ order: stepPos("month", "numbers", order) }}
-              hidden={!stepPos("month", "numbers", order)}
-            >
-              <StepHeader
-                {...stepProps("month", "numbers", order)}
-                discussed={Boolean(discussed["numbers"])}
-                periodStart={start}
-              />
-            <div className="trio">
-              <div>
-                <div className="l">Received</div>
-                <div className="v">{money(split.total)}</div>
-                <div className="x">
-                  Active {moneyShort(split.active)} ({percent(split.active, split.total)}%) · Passive{" "}
-                  {moneyShort(split.passive)} ({percent(split.passive, split.total)}%)
-                </div>
-              </div>
-              <div>
-                <div className="l">Paid out</div>
-                <div className="v">{money(paidTotal)}</div>
-                <div className="x">
-                  {paid.length} item{paid.length === 1 ? "" : "s"}
-                </div>
-              </div>
-              <div>
-                <div className="l">{surplus < 0 ? "Shortfall" : "Surplus"}</div>
-                <div className={`v${surplus < 0 ? " neg" : ""}`}>{money(surplus)}</div>
-              </div>
+      <Step
+        n={5}
+        title={`Finance: setting ${nextMonthName}`}
+        hint="The month ahead against the budget, and everything set for Monthly, life first and then finance."
+        right={<span className="note">{money(totalOf(monthly))}</span>}
+      >
+        <div className="trio">
+          <div>
+            <div className="l">Income</div>
+            <div className="v">{hasIncome ? money(budget.income) : "—"}</div>
+            <div className="x">a month, from the budget</div>
+          </div>
+          <div>
+            <div className="l">Committed</div>
+            <div className="v">{budget.committed ? money(budget.committed) : "—"}</div>
+            <div className="x">
+              {money(budget.investments)} investments · {money(budget.needs)} needs ·{" "}
+              {money(budget.wants)} wants
             </div>
-            <div className="trio" style={{ marginTop: 12 }}>
-              <div>
-                <div className="l">Deal pipeline</div>
-                <div className="v">{moneyShort(pipeline)}</div>
-                <div className="x">{openDeals.length} open</div>
-              </div>
-              <div>
-                <div className="l">Experiences booked</div>
-                <div className="v">{booked}</div>
-              </div>
-              <div>
-                <div className="l">Goals on track</div>
-                <div className="v">
-                  {onTrack} of {openGoals.length}
-                </div>
-              </div>
+          </div>
+          <div>
+            <div className="l">{hasIncome && budget.leftOver < 0 ? "Short" : "Left over"}</div>
+            <div className={`v${hasIncome && budget.leftOver < 0 ? " neg" : ""}`}>
+              {hasIncome ? money(budget.leftOver) : "—"}
             </div>
-            <ItemList rows={toRows(pick(screen, received), extras)} empty="Nothing marked as received yet this month." />
-          </section>
-
-          <section
-              className={`step${discussed["focus"] ? " done" : ""}`}
-              id="step-focus"
-              style={{ order: stepPos("month", "focus", order) }}
-              hidden={!stepPos("month", "focus", order)}
-            >
-              <StepHeader
-                {...stepProps("month", "focus", order)}
-                discussed={Boolean(discussed["focus"])}
-                periodStart={start}
-              />
-            <ItemList rows={toRows(decisions, extras)} empty="No decisions recorded this month.">
-              <div className="qa">
-                <AddLink kind="decision" label="+ Record a decision" className="btn pri" />
-              </div>
-            </ItemList>
-</section>
-
-          <div style={{ order: 999 }}>
-            <MeetingNotes
-              periodType="month"
-              periodStart={start}
-              notes={meeting?.notes ?? ""}
-              label="Monthly notes"
-            />
+            <div className="x">
+              {budget.complete ? "Income less what is committed" : "Some sections have no budget figure yet"}
+            </div>
           </div>
         </div>
+        <Grouped
+          screen={screen}
+          items={monthly}
+          empty={`Nothing set for ${nextMonthName} yet. Use Monthly on any item to bring it here.`}
+        />
+      </Step>
 
-        <DriveRail period="month" order={order} discussed={discussed} title={formatMonth(monthKey(now))}>
-          <div style={{ marginTop: 18 }}>
-            <Link className="link" href="/weekly">
-              Back to Weekly Drive
-            </Link>
-          </div>
-        </DriveRail>
-      </div>
-    </>
+      <MeetingNotes
+        periodType="month"
+        periodStart={periodStart}
+        notes={meeting?.notes ?? ""}
+        label={`Monthly meeting notes for ${formatMonth(monthKey(meetingDate))}`}
+      />
+    </div>
   );
 }

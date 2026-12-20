@@ -1,23 +1,29 @@
-import { loadScreen } from "@/lib/page-data";
-import { KIND_DEFS } from "@/lib/domain/kinds";
-import { moneyShort } from "@/lib/domain/money";
-import { formatDate, today } from "@/lib/domain/week";
+import { loadScreen, pick } from "@/lib/page-data";
+import { isDone } from "@/lib/domain/kinds";
+import { EXPERIENCE_WINDOWS, experienceWindow } from "@/lib/domain/week";
+import type { ItemLike } from "@/lib/domain/rules";
 import { toRows } from "@/lib/view";
 import { AddLink, ItemList } from "@/components/Row";
-import { OpenRow } from "@/components/OpenRow";
 
 export const dynamic = "force-dynamic";
 
+const byDate = (a: ItemLike, b: ItemLike) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999");
+
+/**
+ * Holidays, weekends away and the things you are looking forward to, listed by
+ * when they happen: this month, next month, this year and next year.
+ */
 export default async function ExperiencesPage() {
   const screen = await loadScreen();
-  const all = screen.items.filter((item) => item.kind === "experience");
-  const stages = KIND_DEFS.experience.states.filter((stage) => stage !== "Done");
-  const done = all
-    .filter((item) => item.stage === "Done")
+  const mine = screen.likes.filter((item) => !item.archivedAt && item.kind === "experience");
+  const open = mine.filter((item) => !isDone(item)).sort(byDate);
+  const done = mine
+    .filter((item) => isDone(item))
     .sort((a, b) => (b.dueDate ?? "").localeCompare(a.dueDate ?? ""));
+  const later = open.filter((item) => experienceWindow(item.dueDate) === null);
 
   return (
-    <>
+    <div className="life">
       <div className="ph">
         <div>
           <h1>Experiences</h1>
@@ -26,47 +32,29 @@ export default async function ExperiencesPage() {
         <AddLink kind="experience" label="+ Experience" className="btn acc" />
       </div>
 
-      <div className="board">
-        {stages.map((stage) => {
-          const column = all.filter((item) => item.stage === stage);
-          return (
-            <div className="col" key={stage}>
-              <h4>
-                {stage}
-                <span>{column.length}</span>
-              </h4>
-              {column.map((item) => {
-                const late = item.dueDate && item.dueDate < today();
-                return (
-                  <OpenRow key={item.id} id={item.id} className="kcard">
-                    <div className="t">{item.title}</div>
-                    <div className="m">
-                      {[item.category, screen.extras.names[item.who ?? ""] ?? item.who]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </div>
-                    {item.amount ? <div className="amt">{moneyShort(Number(item.amount) * 100)}</div> : null}
-                    {item.nextStep || item.dueDate ? (
-                      <div className={`nx${late ? " late" : ""}`}>
-                        {item.nextStep ?? "Target"}
-                        {item.dueDate ? ` · ${formatDate(item.dueDate)}` : ""}
-                      </div>
-                    ) : null}
-                  </OpenRow>
-                );
-              })}
-              <AddLink kind="experience" label="+ Add" className="btn ghost" extra={{ stage }} />
-            </div>
-          );
-        })}
-      </div>
+      {EXPERIENCE_WINDOWS.map((window) => {
+        const slice = open.filter((item) => experienceWindow(item.dueDate) === window);
+        return (
+          <div key={window}>
+            <div className="subh">{window}</div>
+            <ItemList rows={toRows(pick(screen, slice), screen.extras)} empty="Nothing planned." />
+          </div>
+        );
+      })}
+
+      {later.length ? (
+        <div>
+          <div className="subh">Later or no date yet</div>
+          <ItemList rows={toRows(pick(screen, later), screen.extras)} />
+        </div>
+      ) : null}
 
       {done.length ? (
-        <details className="more" open>
+        <details className="more">
           <summary>Done ({done.length})</summary>
-          <ItemList rows={toRows(done, screen.extras)} />
+          <ItemList rows={toRows(pick(screen, done), screen.extras)} />
         </details>
       ) : null}
-    </>
+    </div>
   );
 }

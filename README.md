@@ -196,12 +196,29 @@ A month with no reading stays a gap. Nothing is interpolated, averaged or carrie
 forward, because an invented data point would make the trend a lie. The chart is CSS
 bars — a charting library for a dozen bars and a dashed line would be absurd.
 
-## The four cadences
+## How it is organised
 
-Weekly Drive, Monthly Drive, Quarterly Review and Annual Review all share the
-`meetings` table, keyed by `period_type` and `period_start`, and all four tick their
-steps through the same `StepHeader`. Quarters are calendar quarters; the year is the
-calendar year. Only the week is Friday-to-Thursday.
+Overview, then two meetings, then life and money — nothing else.
+
+| Group | Screens |
+| --- | --- |
+| Meetings | **W** Weekly meeting · **M** Monthly meeting (the 26th) |
+| Life | Goals (1, 2 and 3 years) · Experiences · Prayer |
+| Finance | Income · Investments · Needs · Wants |
+
+Every item carries **This week**, **Next week** or **Monthly**, switched from its
+row or the drawer. Next week rolls into This week when its week arrives.
+
+- **The weekly meeting** is week-to-week task management: everything set for this
+  week, finance first and then life, with next week underneath.
+- **The monthly meeting** runs life first — goals, experiences and prayer reviews —
+  then the weekly, then finance: the month ahead against the budget, and
+  everything set to Monthly.
+
+Older records keep working: sowing and unbelief show under Prayer, deals and the
+emergency fund under Investments, medical under Needs, and the retired screens
+redirect to their new home. Which category a record belongs to is decided in
+`src/lib/domain/plan.ts`.
 
 ## Things worth knowing
 

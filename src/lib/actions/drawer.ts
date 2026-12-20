@@ -68,12 +68,17 @@ export async function loadDrawerItem(
       status: null,
       stage: null,
       section: presets.section ?? null,
-      slot: presets.slot ?? null,
+      slot: kind === "decision" ? null : presets.slot ?? "This week",
       nextStep: null,
       notes: null,
       category: presets.category ?? null,
       projectId: presets.projectId ?? null,
-      data: presets.type ? { type: presets.type } : {},
+      // Kind-specific presets, such as Want on an expense added from the Wants screen.
+      data: Object.fromEntries(
+        (["type", "need", "bucket", "stream"] as const)
+          .filter((key) => presets[key])
+          .map((key) => [key, presets[key]]),
+      ),
       steps: [],
       links: [],
       events: [],

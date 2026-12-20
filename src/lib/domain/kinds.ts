@@ -13,13 +13,31 @@ export const KINDS = [
 
 export type Kind = (typeof KINDS)[number];
 
-export const SLOTS = [
-  "This week",
-  "Next week",
-  "Monthly drive",
-  "To decide together",
-] as const;
+/**
+ * Every item carries one slot: when the family deals with it. This week and Next
+ * week belong to the weekly meeting; Monthly is set at the meeting on the 26th.
+ */
+export const SLOTS = ["This week", "Next week", "Monthly"] as const;
 export type Slot = (typeof SLOTS)[number];
+
+/**
+ * The slots as they used to be called. Read through normalizeSlot, so a record
+ * written before the simplification lands in the slot it now means.
+ */
+const LEGACY_SLOTS: Record<string, Slot> = {
+  "This Week": "This week",
+  "Monthly drive": "Monthly",
+  "Monthly huddle": "Monthly",
+  "To decide together": "Monthly",
+  Soon: "Monthly",
+  Later: "Monthly",
+};
+
+export function normalizeSlot(slot: string | null | undefined): Slot | null {
+  if (!slot) return null;
+  if ((SLOTS as readonly string[]).includes(slot)) return slot as Slot;
+  return LEGACY_SLOTS[slot] ?? null;
+}
 
 export const SECTIONS = {
   general: "General",
@@ -73,6 +91,9 @@ export const WANTS_CATEGORIES = ["Clothing", "Home & garden", "Pets & food",
   "Wellness & personal care", "Sport & subscriptions", "Gear repairs", "Gifts",
   "Homeware", "Entertainment", "Printing & stationery", "Travel — national",
   "Travel — international", "Tithing", "Other want"] as const;
+export const KIDS_CATEGORIES = ["School fees", "School costs & uniforms",
+  "Sport & activities", "Clothing — kids", "Pocket money", "Medical — kids",
+  "Other kids"] as const;
 export const MEDICAL_CATEGORIES = ["Medical — expenses", "Medical — doctors",
   "Medical — dental & provision", "Other medical"] as const;
 export const BUCKETS = ["Investments", "Emergency fund"] as const;
@@ -143,14 +164,14 @@ export const KIND_DEFS: Record<Kind, KindDef> = {
     label: "Budget line", hint: "A recurring need or want", section: "home",
     stateField: "status",
     states: ["To pay", "Scheduled", "Paid"], done: ["Paid"], action: ["To pay"],
-    categoriesFor: (item) => (item.need === "Want" ? WANTS_CATEGORIES : NEEDS_CATEGORIES),
+    categoriesFor: (item) => expenseCategories(item.need),
     defaults: { status: "To pay", repeat: "Monthly", need: "Need" },
   },
   onceoff: {
     label: "Once-off expense", hint: "Purchase or repair, not a monthly line", section: "home",
     stateField: "status",
     states: ["Considering", "To buy", "Paid"], done: ["Paid"], action: ["To buy"],
-    categoriesFor: (item) => (item.need === "Want" ? WANTS_CATEGORIES : NEEDS_CATEGORIES),
+    categoriesFor: (item) => expenseCategories(item.need),
     defaults: { status: "To buy", need: "Want" },
   },
   maintenance: {
@@ -250,8 +271,16 @@ export const DEAL_GROUPS = {
 } as const;
 export type DealGroup = keyof typeof DEAL_GROUPS;
 
-/** One, three, five. Far enough to matter, close enough to picture. */
-export const HORIZONS = ["1 year", "3 years", "5 years"] as const;
+/** One, two, three. Far enough to matter, close enough to picture. */
+export const HORIZONS = ["1 year", "2 years", "3 years"] as const;
+export type Horizon = (typeof HORIZONS)[number];
+
+/** Older goals were set one, three or five years out; anything past three is three. */
+export function normalizeHorizon(horizon: string | null | undefined): Horizon {
+  if (horizon && (HORIZONS as readonly string[]).includes(horizon)) return horizon as Horizon;
+  if (horizon === "5 years" || horizon === "10 years" || horizon === "Lifetime") return "3 years";
+  return "1 year";
+}
 export const LIFE_AREAS = ["Faith", "Family", "Health", "Wealth", "Business",
   "Personal", "Experiences"] as const;
 export const CONFIDENCE = ["Confirmed", "Expected", "Possible"] as const;
@@ -259,9 +288,8 @@ export const STREAMS = ["Active", "Passive"] as const;
 export const REPEATS = ["Once", "Monthly", "Annually"] as const;
 
 /**
- * Every expense is a need or a want. This is the one lever you fully control on
- * the Financial Freedom Score: the needs number is the line passive income has to
- * clear, and wants are what you choose on top of it.
+ * Every expense is a need or a want. It decides which money screen the expense
+ * appears on. Kids was a third value until December 2026; it now reads as Need.
  */
 export const NEED_WANT = ["Need", "Want"] as const;
 export type NeedWant = (typeof NEED_WANT)[number];
@@ -297,4 +325,10 @@ export function toneOf(item: Parameters<typeof isDone>[0]): Tone {
   if (isDone(item)) return "done";
   if (needsAction(item as Parameters<typeof needsAction>[0])) return "action";
   return "waiting";
+}
+
+/** The budget lines an expense may sit on, given whether it is a need or a want. Kids' lines sit under needs. */
+export function expenseCategories(need: string | null | undefined): readonly string[] {
+  if (need === "Want") return WANTS_CATEGORIES;
+  return [...NEEDS_CATEGORIES, ...KIDS_CATEGORIES];
 }

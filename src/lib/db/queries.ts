@@ -7,7 +7,7 @@ import {
   type Item, type ItemEvent, type ItemLink, type ItemStep,
 } from "./schema";
 import type { ItemLike } from "@/lib/domain/rules";
-import type { Kind } from "@/lib/domain/kinds";
+import { normalizeHorizon, normalizeSlot, type Kind } from "@/lib/domain/kinds";
 import type { PeriodType } from "@/lib/domain/week";
 import { remapDiscussed } from "@/lib/domain/drives";
 
@@ -35,7 +35,7 @@ export function toItemLike(item: Item): ItemLike {
     amount: item.amount,
     status: item.status,
     stage: item.stage,
-    slot: item.slot,
+    slot: normalizeSlot(item.slot),
     slotWeek: item.slotWeek,
     section: item.section,
     linkedItemId: item.linkedItemId,
@@ -53,7 +53,7 @@ export function toItemLike(item: Item): ItemLike {
     notes: item.notes,
     bucket: (data.bucket as string | undefined) ?? null,
     capex: (data.capex as string | undefined) ?? null,
-    horizon: (data.horizon as string | undefined) ?? null,
+    horizon: item.kind === "lifegoal" ? normalizeHorizon(data.horizon as string | undefined) : null,
     area: (data.area as string | undefined) ?? null,
     measure: (data.measure as string | undefined) ?? null,
   };
@@ -186,20 +186,20 @@ export async function activityFeed(householdId: string, limit = 80): Promise<Fee
 export const navCounts = cache(async function navCounts(
   householdId: string,
   weekStartDate: string,
-): Promise<{ carried: number; rollover: string[] }> {
-  const [carriedRow, rollRows] = await Promise.all([
+): Promise<{ thisWeek: number; rollover: string[] }> {
+  const [thisWeekRow, rollRows] = await Promise.all([
+    // What is on this week's meeting, across every category.
     db
       .select({ count: sql<number>`count(*)::int` })
       .from(items)
       .where(
         and(
           eq(items.householdId, householdId),
-          eq(items.kind, "task"),
           isNull(items.archivedAt),
           isNull(items.doneAt),
           or(
-            sql`${items.createdAt} < ${weekStartDate}::date`,
-            sql`${items.dueDate} < ${weekStartDate}::date`,
+            inArray(items.slot, ["This week", "This Week"]),
+            and(eq(items.slot, "Next week"), sql`${items.slotWeek} < ${weekStartDate}::date`),
           ),
         ),
       ),
@@ -209,7 +209,6 @@ export const navCounts = cache(async function navCounts(
       .where(
         and(
           eq(items.householdId, householdId),
-          eq(items.kind, "task"),
           isNull(items.archivedAt),
           isNull(items.doneAt),
           eq(items.slot, "Next week"),
@@ -217,7 +216,7 @@ export const navCounts = cache(async function navCounts(
         ),
       ),
   ]);
-  return { carried: carriedRow[0]?.count ?? 0, rollover: rollRows.map((row) => row.id) };
+  return { thisWeek: thisWeekRow[0]?.count ?? 0, rollover: rollRows.map((row) => row.id) };
 });
 
 export const unseenCount = cache(async function unseenCount(householdId: string, userId: string): Promise<number> {

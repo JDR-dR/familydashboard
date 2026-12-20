@@ -5,6 +5,9 @@ export const metadata: Metadata = {
   title: "Family Dashboard",
   description: "Our weekly operating system",
   robots: { index: false, follow: false },
+  // Saved to an iPhone home screen it opens full screen, like an app.
+  appleWebApp: { capable: true, title: "Family", statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {

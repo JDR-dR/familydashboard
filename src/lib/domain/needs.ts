@@ -9,9 +9,12 @@ import { KIND_DEFS, type NeedWant } from "./kinds";
 
 export type { NeedWant };
 
-/** A need or a want, falling back to the kind's default for older records. */
+/**
+ * A need or a want, falling back to the kind's default for older records. Kids
+ * had its own screen until December 2026; records still marked Kids read as needs.
+ */
 export function needOf(item: ItemLike): NeedWant {
   if (item.need === "Want") return "Want";
-  if (item.need === "Need") return "Need";
+  if (item.need === "Need" || item.need === "Kids") return "Need";
   return (KIND_DEFS[item.kind]?.defaults.need as NeedWant | undefined) ?? "Need";
 }

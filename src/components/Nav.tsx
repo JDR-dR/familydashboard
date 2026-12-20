@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useDrawer } from "@/components/DrawerContext";
 
 export interface NavLink {
   href: string;
   label: string;
   badge?: number;
+  /** A one-letter mark: W for the weekly meeting, M for the monthly. */
+  key?: string;
 }
 
 export interface NavGroup {
@@ -17,37 +19,25 @@ export interface NavGroup {
 }
 
 /**
- * The order is the order of the conversation. Where you are going comes first,
- * then the thinking that gets you there, then the week in front of you. Money sits
- * at the bottom in two halves, because income and expenses are two different
- * conversations and reading them as one total hides both.
- */
-/**
- * Where you are heading first, then the conversations that drive it, then the
- * money — in the order the budget itself runs. Strategy is not a place of its
- * own: it is the steps inside a goal. Activity and decisions are not either:
- * they are two views of the past, and the past is History.
+ * Nothing else. The two meetings, then life, then money. Every item in Life and
+ * Finance carries This week, Next week or Monthly, and the meetings are views
+ * over those slots.
  */
 export const NAV: NavGroup[] = [
   { title: "", links: [{ href: "/", label: "Overview" }] },
   {
-    title: "Lifebook",
+    title: "Meetings",
+    links: [
+      { href: "/weekly", label: "Weekly meeting", key: "W" },
+      { href: "/monthly", label: "Monthly meeting", key: "M" },
+    ],
+  },
+  {
+    title: "Life",
     links: [
       { href: "/goals", label: "Goals" },
       { href: "/experiences", label: "Experiences" },
       { href: "/prayer", label: "Prayer" },
-      { href: "/sowing", label: "Sowing" },
-      { href: "/unbelief", label: "Unbelief" },
-    ],
-  },
-  {
-    title: "Drives",
-    links: [
-      { href: "/weekly", label: "Weekly Drive" },
-      { href: "/monthly", label: "Monthly Drive" },
-      { href: "/quarterly", label: "Quarterly review" },
-      { href: "/annual", label: "Annual review" },
-      { href: "/tasks", label: "Tasks" },
     ],
   },
   {
@@ -55,36 +45,31 @@ export const NAV: NavGroup[] = [
     links: [
       { href: "/finance/income", label: "Income" },
       { href: "/finance/investments", label: "Investments" },
-      { href: "/finance/efund", label: "Emergency fund" },
       { href: "/finance/needs", label: "Needs" },
       { href: "/finance/wants", label: "Wants" },
-      { href: "/finance/medical", label: "Medical" },
     ],
   },
-  {
-    title: "NAV",
-    links: [
-      { href: "/deals/business", label: "Business" },
-      { href: "/deals/property", label: "Property" },
-      { href: "/deals/stocks", label: "Stocks" },
-    ],
-  },
-  { title: "", links: [{ href: "/history", label: "History" }] },
 ];
 
 export function Nav({
-  carried,
-  unseen,
+  thisWeek,
   userName,
 }: {
-  carried: number;
-  unseen: number;
+  thisWeek: number;
   userName: string;
 }) {
   const pathname = usePathname();
   const search = useSearchParams();
-  const badge = (href: string) =>
-    href === "/weekly" ? carried : href === "/history" ? unseen : 0;
+  const tabs = useRef<HTMLDivElement>(null);
+
+  // On a phone the screens sit in a sideways strip; keep the current one in view.
+  useEffect(() => {
+    const strip = tabs.current;
+    const on = strip?.querySelector<HTMLElement>("a.on");
+    if (!strip || !on) return;
+    strip.scrollTo({ left: on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2, behavior: "auto" });
+  }, [pathname]);
+  const badge = (href: string) => (href === "/weekly" ? thisWeek : 0);
 
   // Some links differ only by a query string — Needs and Wants are the same page
   // seen two ways — so the current link is matched on path and view together.
@@ -100,7 +85,7 @@ export function Nav({
       <nav className="nav">
         <div className="brand">
           Family Dashboard
-          <small>Our weekly operating system</small>
+          <small>Weekly and monthly, together</small>
         </div>
         <AddButton />
         {NAV.map((group) => (
@@ -112,7 +97,10 @@ export function Nav({
                 href={link.href}
                 className={current(link.href) ? "on" : ""}
               >
-                {link.label}
+                <span>
+                  {link.key ? <span className="key">{link.key}</span> : null}
+                  {link.label}
+                </span>
                 {badge(link.href) ? <span className="ct">{badge(link.href)}</span> : null}
               </Link>
             ))}
@@ -132,17 +120,23 @@ export function Nav({
           <div className="brand">Family Dashboard</div>
           <AddButton />
         </div>
-        <div className="mtabs">
+        <div className="mtabs" ref={tabs}>
           {NAV.map((group) => (
             <Fragment key={group.title}>
               <span className="g">{group.title}</span>
               {group.links.map((link) => (
                 <Link key={link.href} href={link.href} className={current(link.href) ? "on" : ""}>
+                  {link.key ? `${link.key} · ` : ""}
                   {link.label}
                 </Link>
               ))}
             </Fragment>
           ))}
+          {/* The sidebar's footer has no place on a phone; settings and sign-out live here. */}
+          <span className="g">You</span>
+          <Link href="/settings" className={current("/settings") ? "on" : ""}>
+            Settings
+          </Link>
         </div>
       </div>
     </>
@@ -153,23 +147,18 @@ function AddButton() {
   const { createItem } = useDrawer();
   const [open, setOpen] = useState(false);
 
-  const groups: Array<[string, Array<[string, string, string]>]> = [
-    ["Lifebook", [["lifegoal", "Goal", "Something you want to achieve"], ["goal", "Strategy", "How we get there"], ["experience", "Experience", "Holiday, outing or idea"]]],
-    ["Execution", [["task", "Task", "Who, what, when, how much"], ["decision", "Decision", "What we agreed"]]],
-    ["Investing & deals", [["investment", "Investment", "Opportunity or deal"]]],
-    ["Financial", [
-      ["income", "Income", "Active or passive money in"],
-      ["bill", "Bill", "Regular household bill"],
-      ["onceoff", "Once-off expense", "Purchase or repair"],
-      ["maintenance", "Maintenance", "Something in the house"],
-      ["project", "Project", "A build or renovation"],
-      ["projectexp", "Project expense", "A cost inside a project"],
-      ["medical", "Medical expense", "Doctor, hospital or claim"],
+  /** One choice per category. Each lands on its screen with the right defaults. */
+  const groups: Array<[string, Array<[string, string, string, Record<string, string>]>]> = [
+    ["Life", [
+      ["lifegoal", "Goal", "Where we are heading in 1 to 3 years", {}],
+      ["experience", "Experience", "Who, what, when and how much", {}],
+      ["prayer", "Prayer", "A person or situation", {}],
     ]],
-    ["Kingdom", [
-      ["prayer", "Prayer", "Person or situation"],
-      ["sowing", "Sowing", "Giving"],
-      ["unbelief", "Unbelief", "Where it is hard to believe"],
+    ["Finance", [
+      ["income", "Income", "Money coming in", {}],
+      ["saving", "Investment", "Money put to work", {}],
+      ["bill", "Need", "An essential the household covers", { need: "Need" }],
+      ["bill", "Want", "Something we choose on top", { need: "Want" }],
     ]],
   ];
 
@@ -193,12 +182,12 @@ function AddButton() {
                 <div key={title}>
                   <div className="kgroup">{title}</div>
                   <div className="kinds">
-                    {kinds.map(([kind, label, hint]) => (
+                    {kinds.map(([kind, label, hint, presets]) => (
                       <button
-                        key={kind}
+                        key={label}
                         onClick={() => {
                           setOpen(false);
-                          createItem(kind);
+                          createItem(kind, presets);
                         }}
                       >
                         <b>{label}</b>
