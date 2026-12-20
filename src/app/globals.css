@@ -57,6 +57,8 @@
 
 html {
   scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 80px);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -132,18 +134,29 @@ a { color: inherit; }
   .nav { display: none; }
   .main { margin-left: 0; padding: 16px 16px 100px; }
   .mbar {
-    display: block; position: sticky; top: env(safe-area-inset-top, 0px);
-    z-index: 20; background: var(--nav); margin: 0 0 18px; padding: 12px 0 0;
+    display: block; position: sticky; top: 0;
+    z-index: 20; background: var(--nav); margin: 0 0 18px;
+    /* Opened from the home screen the page runs under the status bar. */
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
   }
   .mbar .top { display: flex; align-items: center; justify-content: space-between; padding: 0 16px 10px; }
   .mbar .brand { padding: 0; font-size: 16px; }
   .mbar .addbtn { margin: 0; padding: 8px 14px; width: auto; }
-  .mtabs { display: flex; gap: 4px; overflow-x: auto; padding: 0 12px 10px; scrollbar-width: none; }
+  .mtabs {
+    display: flex; gap: 4px; overflow-x: auto; padding: 0 12px 10px; scrollbar-width: none;
+    -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+  }
   .mtabs::-webkit-scrollbar { display: none; }
   .mtabs a {
     flex: none; color: var(--nav-ink); text-decoration: none; font-size: 14px;
-    padding: 6px 11px; border-radius: 999px; white-space: nowrap;
+    padding: 8px 12px; border-radius: 999px; white-space: nowrap;
   }
+  .main { padding-left: calc(env(safe-area-inset-left, 0px) + 16px); padding-right: calc(env(safe-area-inset-right, 0px) + 16px);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 60px); }
+  /* iPhone zooms into any field under 16px when it is tapped; keep them at 16. */
+  input, select, textarea, .fld, .budgetform .fld { font-size: 16px; }
+  .seg button { min-height: 34px; padding: 6px 12px; }
+  .r-check input { width: 20px; height: 20px; }
   .mtabs a.on { background: #fff; color: #000; }
   /* The strip carries every screen, so the group names keep it scannable. */
   .mtabs .g {
@@ -718,3 +731,5 @@ details.more .list { margin-top: 8px; }
 }
 .life .btn.acc,
 .life .seg button.on.tw { color: #1a1400; }
+.signout-m { display: none; margin-top: 30px; }
+@media (max-width: 860px) { .signout-m { display: block; } }

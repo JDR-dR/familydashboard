@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useDrawer } from "@/components/DrawerContext";
 
 export interface NavLink {
@@ -60,6 +60,15 @@ export function Nav({
 }) {
   const pathname = usePathname();
   const search = useSearchParams();
+  const tabs = useRef<HTMLDivElement>(null);
+
+  // On a phone the screens sit in a sideways strip; keep the current one in view.
+  useEffect(() => {
+    const strip = tabs.current;
+    const on = strip?.querySelector<HTMLElement>("a.on");
+    if (!strip || !on) return;
+    strip.scrollTo({ left: on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2, behavior: "auto" });
+  }, [pathname]);
   const badge = (href: string) => (href === "/weekly" ? thisWeek : 0);
 
   // Some links differ only by a query string — Needs and Wants are the same page
@@ -111,7 +120,7 @@ export function Nav({
           <div className="brand">Family Dashboard</div>
           <AddButton />
         </div>
-        <div className="mtabs">
+        <div className="mtabs" ref={tabs}>
           {NAV.map((group) => (
             <Fragment key={group.title}>
               <span className="g">{group.title}</span>
@@ -123,6 +132,11 @@ export function Nav({
               ))}
             </Fragment>
           ))}
+          {/* The sidebar's footer has no place on a phone; settings and sign-out live here. */}
+          <span className="g">You</span>
+          <Link href="/settings" className={current("/settings") ? "on" : ""}>
+            Settings
+          </Link>
         </div>
       </div>
     </>
