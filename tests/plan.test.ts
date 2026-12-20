@@ -3,6 +3,7 @@ import {
   CATEGORIES, FINANCE_FIRST, categoryOf, groupByCategory, openInCategory, openInSlot, slotOf, totalOf,
 } from "@/lib/domain/plan";
 import { normalizeSlot, type Kind } from "@/lib/domain/kinds";
+import { experienceWindow } from "@/lib/domain/week";
 import { monthBeingSet, nextMonthlyMeeting, nextWeeklyMeeting } from "@/lib/domain/week";
 import type { ItemLike } from "@/lib/domain/rules";
 
@@ -121,5 +122,24 @@ describe("totals", () => {
       item({ kind: "task", amount: 450 }),
     ];
     expect(totalOf(items)).toBe(5_000_045_000);
+  });
+});
+
+describe("experienceWindow", () => {
+  const now = "2026-12-20";
+  it("puts past and this-month dates in This month", () => {
+    expect(experienceWindow("2026-11-02", now)).toBe("This month");
+    expect(experienceWindow("2026-12-31", now)).toBe("This month");
+  });
+  it("puts January in Next month even across the year end", () => {
+    expect(experienceWindow("2027-01-15", now)).toBe("Next month");
+  });
+  it("splits this year and next year", () => {
+    expect(experienceWindow("2026-08-10", "2026-03-05")).toBe("This year");
+    expect(experienceWindow("2027-06-01", now)).toBe("Next year");
+  });
+  it("leaves undated and far-off experiences out", () => {
+    expect(experienceWindow(null, now)).toBeNull();
+    expect(experienceWindow("2028-01-01", now)).toBeNull();
   });
 });

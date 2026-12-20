@@ -219,3 +219,22 @@ export function formatWhen(at: Date | string, now: Date = new Date()): string {
   if (days === 1) return `yesterday ${clock}`;
   return formatDate(iso, today(now));
 }
+
+/* ------------------------------------------------ experiences by when ---- */
+
+export const EXPERIENCE_WINDOWS = ["This month", "Next month", "This year", "Next year"] as const;
+export type ExperienceWindow = (typeof EXPERIENCE_WINDOWS)[number];
+
+/**
+ * Which section of the Experiences screen a planned date falls in. A date that
+ * has already passed stays in This month, so nothing overdue drops out of view.
+ * No date, or a date beyond next year, returns null ("Later or no date").
+ */
+export function experienceWindow(due: string | null | undefined, now: string = today()): ExperienceWindow | null {
+  if (!due) return null;
+  if (due <= monthEnd(now)) return "This month";
+  if (due <= monthEnd(addMonths(monthStart(now), 1))) return "Next month";
+  if (due <= yearEnd(now)) return "This year";
+  if (due <= `${Number(now.slice(0, 4)) + 1}-12-31`) return "Next year";
+  return null;
+}
