@@ -17,7 +17,7 @@ export default async function ExperiencesPage() {
     .sort((a, b) => (b.dueDate ?? "").localeCompare(a.dueDate ?? ""));
 
   return (
-    <>
+    <div className="life">
       <div className="ph">
         <div>
           <h1>Experiences</h1>
@@ -67,6 +67,6 @@ export default async function ExperiencesPage() {
           <ItemList rows={toRows(done, screen.extras)} />
         </details>
       ) : null}
-    </>
+    </div>
   );
 }

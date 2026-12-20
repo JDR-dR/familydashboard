@@ -696,3 +696,25 @@ details.more .list { margin-top: 8px; }
   display: inline-flex; width: 20px; height: 20px; border-radius: 6px; background: #222; color: #fff;
   font-size: 11.5px; font-weight: 600; align-items: center; justify-content: center; margin-right: 8px;
 }
+
+/* Life screens (Goals, Experiences, Prayer): a soft yellow in place of orange,
+   easier on the eye. Scoped to these pages only; the rest of the app keeps orange. */
+.life {
+  --accent: #e8b100;
+  --accent-ink: #8a6500;
+  --accent-soft: #fff6d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .life {
+    --accent: #f2c230;
+    --accent-ink: #f5cf5c;
+    --accent-soft: #3a3010;
+  }
+}
+:root[data-theme="dark"] .life {
+  --accent: #f2c230;
+  --accent-ink: #f5cf5c;
+  --accent-soft: #3a3010;
+}
+.life .btn.acc,
+.life .seg button.on.tw { color: #1a1400; }

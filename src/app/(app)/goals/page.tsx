@@ -36,7 +36,7 @@ export default async function GoalsPage() {
     sumCents(costs.filter((c) => c.projectId === id && isDone(c)).map((c) => c.amount));
 
   return (
-    <>
+    <div className="life">
       <div className="ph">
         <div>
           <h1>Goals</h1>
@@ -206,6 +206,6 @@ export default async function GoalsPage() {
           </details>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

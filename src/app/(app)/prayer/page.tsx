@@ -17,7 +17,7 @@ export default async function PrayerPage() {
   const answered = mine.filter((item) => isDone(item));
 
   return (
-    <>
+    <div className="life">
       <div className="ph">
         <div>
           <h1>Prayer</h1>
@@ -34,6 +34,6 @@ export default async function PrayerPage() {
           <ItemList rows={toRows(pick(screen, answered), screen.extras)} />
         </details>
       ) : null}
-    </>
+    </div>
   );
 }
